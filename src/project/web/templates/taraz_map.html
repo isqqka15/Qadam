@@ -1,0 +1,254 @@
+{% extends "base.html" %}
+
+{% block title %}Как добраться в Таразе — Qadam{% endblock %}
+
+{% block extra_head %}
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  >
+{% endblock %}
+
+{% block page_styles %}
+  .map-hero { margin-top: 20px; margin-bottom: 12px; padding-top: 28px; padding-bottom: 25px; }
+  .map-hero h1 span { display: block; }
+  .map-hero::before {
+    top: 0;
+    left: 30%;
+    width: 58%;
+    height: 100%;
+    background: linear-gradient(110deg, rgba(224,43,178,.2), rgba(87,98,255,.2));
+  }
+  .map-workspace {
+    display: grid;
+    grid-template-columns: minmax(250px, 330px) minmax(0, 1fr);
+    gap: 20px;
+    align-items: stretch;
+  }
+  .map-panel { padding: clamp(18px, 2.4vw, 26px); }
+  .map-panel h2 { margin: 0; color: #fff; font-size: 20px; }
+  .panel-intro { margin: 5px 0 14px; color: #bbb8d2; font-size: 13px; }
+  .map-panel label {
+    display: block;
+    margin: 15px 0 6px;
+    color: #f0edff;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .map-panel select {
+    width: 100%;
+    padding: 11px 12px;
+    border: 1px solid rgba(196,190,230,.38);
+    border-radius: 10px;
+    color: #1b1930;
+    background: #f8f7ff;
+    font: inherit;
+  }
+  .map-panel button { width: 100%; margin-top: 17px; padding: 12px; }
+  .key-note,
+  .point-note,
+  .map-credits { color: #c5c2dc; font-size: 12px; }
+  .key-note { margin: 15px 0 7px; }
+  .point-note { margin: 8px 0 0; }
+  .map-panel a { color: #9de8ff; }
+  .map-panel a:hover { color: white; }
+  .map-aura {
+    position: relative;
+    z-index: 0;
+    min-width: 0;
+    padding: 11px;
+    border-radius: 30px;
+    background: radial-gradient(ellipse at center, rgba(255,255,255,.98) 0 54%, rgba(241,243,255,.9) 69%, rgba(220,225,255,0) 100%);
+    box-shadow: 0 0 0 1px rgba(255,255,255,.2), 0 0 76px rgba(100,91,255,.27), 0 0 130px rgba(203,54,194,.13);
+  }
+  .map-aura::before {
+    position: absolute;
+    z-index: -1;
+    inset: 12% 9%;
+    border-radius: 50%;
+    background: linear-gradient(100deg, rgba(244,80,193,.38), rgba(92,126,255,.43));
+    content: "";
+    filter: blur(44px);
+    opacity: .58;
+  }
+  #map {
+    width: 100%;
+    height: clamp(440px, 61vh, 700px);
+    min-height: 440px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,.88);
+    border-radius: 22px;
+    background: #e8eef4;
+    box-shadow: 0 8px 28px rgba(21,28,54,.17);
+  }
+  .leaflet-container { font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  .map-warning {
+    padding: 12px;
+    border: 1px solid rgba(255,196,104,.34);
+    border-left: 4px solid #ffbd5b;
+    border-radius: 8px;
+    color: #fff0d3;
+    background: rgba(110,67,25,.26);
+  }
+  .route-option {
+    margin-top: 14px;
+    padding: 14px;
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 13px;
+    background: rgba(255,255,255,.045);
+  }
+  .route-option h3 { margin: 0; color: #fff; font-size: 16px; }
+  .route-option p,
+  .route-option ol { margin-bottom: 0; color: #d1cee3; font-size: 13px; }
+  .route-option ol { padding-left: 20px; }
+  .map-credits { margin: 16px 4px 0; }
+  .map-credits a { color: #d0caff; }
+  @media (max-width: 860px) {
+    .map-workspace { grid-template-columns: 1fr; }
+    .map-aura { grid-row: 1; }
+    #map { height: 58vh; }
+  }
+  @media (max-width: 560px) {
+    .map-aura { padding: 7px; border-radius: 22px; }
+    #map { min-height: 380px; height: 54vh; border-radius: 16px; }
+  }
+{% endblock %}
+
+{% block content %}
+  <header class="page-hero map-hero">
+    <p class="eyebrow"><span class="live-dot"></span> IT FEST 2026 · HUMAN + AI</p>
+    <h1>Как добраться <span>в Таразе</span></h1>
+    <p>
+      Выбери две точки и посмотри варианты пути автобусом и пешком.
+      Время примерное — расписание и точное прибытие не показываются.
+    </p>
+  </header>
+
+  <div class="map-workspace">
+    <section class="glass-card map-panel" aria-label="Выбор маршрута">
+      <h2>Точки маршрута</h2>
+      <p class="panel-intro">Выбери начало и место, куда хочешь попасть.</p>
+      <form method="get">
+        <label for="start">Откуда</label>
+        <select id="start" name="start">
+          {% for place in places %}
+            <option value="{{ place.id }}" {% if start_id == place.id %}selected{% endif %}>
+              {{ place.name }}
+            </option>
+          {% endfor %}
+        </select>
+
+        <label for="destination">Куда</label>
+        <select id="destination" name="destination">
+          {% for place in places %}
+            <option value="{{ place.id }}" {% if destination_id == place.id %}selected{% endif %}>
+              {{ place.name }}
+            </option>
+          {% endfor %}
+        </select>
+        <button type="submit" name="show_route" value="1">Показать варианты</button>
+      </form>
+
+      {% if api_key_configured %}
+        <p class="key-note">2GIS подключён · ключ хранится на сервере</p>
+      {% else %}
+        <p class="key-note">
+          Для реальных вариантов автобусов нужен demo-ключ 2GIS.
+          Ключ задаётся на сервере и не отправляется в браузер.
+          <a href="https://platform.2gis.ru/" target="_blank" rel="noopener noreferrer">
+            Создать ключ в 2GIS Platform Manager
+          </a>.
+        </p>
+      {% endif %}
+      <p class="point-note">
+        Точки на карте указаны ориентировочно.
+        Покрытие транспорта зависит от данных 2GIS.
+      </p>
+
+      {% if route_error %}
+        <p class="map-warning" role="status">{{ route_error }}</p>
+      {% endif %}
+
+      {% for option in route_options %}
+        <article class="route-option">
+          <h3>Вариант {{ forloop.counter }}</h3>
+          <p>
+            Примерно {{ option.approximate_minutes }} мин ·
+            {{ option.distance_km|floatformat:1 }} км ·
+            пересадок: {{ option.transfer_count }}
+          </p>
+          {% if option.crossing_count %}
+            <p>Переходов между платформами: {{ option.crossing_count }}</p>
+          {% endif %}
+          <ol>
+            {% for segment in option.segments %}
+              <li>{{ segment.label }}</li>
+            {% endfor %}
+          </ol>
+        </article>
+      {% endfor %}
+    </section>
+
+    <div class="map-aura">
+      <div id="map" role="img" aria-label="Карта точек Тараза и маршрута"></div>
+    </div>
+  </div>
+
+  <p class="map-credits">
+    Карта: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.
+    Варианты транспорта: 2GIS.
+  </p>
+{% endblock %}
+
+{% block page_scripts %}
+  {{ places|json_script:"taraz-places" }}
+  {{ route_options|json_script:"taraz-routes" }}
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script>
+    const places = JSON.parse(document.querySelector("#taraz-places").textContent);
+    const routes = JSON.parse(document.querySelector("#taraz-routes").textContent);
+    const map = L.map("map").setView([42.89, 71.37], 11);
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+
+    const markers = [];
+    places.forEach((place) => {
+      const marker = L.marker([place.lat, place.lon])
+        .bindPopup(place.name)
+        .addTo(map);
+      markers.push(marker.getLatLng());
+    });
+
+    const routeColors = ["#176b87", "#d05b35", "#6d55a3"];
+    routes.forEach((route, routeIndex) => {
+      route.segments.forEach((segment) => {
+        if (segment.geometry.length > 1) {
+          L.polyline(segment.geometry, {
+            color: segment.kind === "transit" ? routeColors[routeIndex % routeColors.length] : "#78858c",
+            weight: segment.kind === "transit" ? 5 : 3,
+            dashArray: segment.kind === "walk" ? "6 7" : null
+          }).addTo(map);
+        }
+      });
+    });
+
+    const bounds = L.latLngBounds(markers);
+    routes.forEach((route) => {
+      route.segments.forEach((segment) => {
+        segment.geometry.forEach((point) => bounds.extend(point));
+      });
+    });
+    if (bounds.isValid()) {
+      map.fitBounds(bounds, { padding: [20, 20] });
+    }
+  </script>
+{% endblock %}
