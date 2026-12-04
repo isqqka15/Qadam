@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Культурная прогулка за один час</title>
+  </head>
+  <body>
+    <main>
+      <h1>Культурная прогулка за один час</h1>
+      <p>Выберите площадки и укажите время до отъезда.</p>
+
+      <form id="route-form" method="post">
+        {% csrf_token %}
+        <fieldset>
+          <legend>Выберите площадки</legend>
+          {% for place in places %}
+            <label>
+              <input
+                type="checkbox"
+                name="places"
+                value="{{ place.name }}"
+                {% if place.name in selected_places %}checked{% endif %}
+              >
+              {{ place.name }} — {{ place.theme }}, {{ place.minutes }} мин
+            </label>
+            <br>
+          {% endfor %}
+          {% for error in form.places.errors %}
+            <p role="alert">{{ error }}</p>
+          {% endfor %}
+        </fieldset>
+
+        <p>
+          <label for="{{ form.limit_minutes.id_for_label }}">{{ form.limit_minutes.label }}</label>
+          {{ form.limit_minutes }}
+          {% for error in form.limit_minutes.errors %}
+            <span role="alert">{{ error }}</span>
+          {% endfor %}
+        </p>
+
+        <button type="submit">Рассчитать прогулку</button>
+      </form>
+
+      {% if empty_selection %}
+        <p role="status">Выберите хотя бы одну площадку, чтобы построить маршрут.</p>
+      {% endif %}
+
+      {% if result %}
+        <section aria-labelledby="result-title" aria-live="polite">
+          <h2 id="result-title">Ваш маршрут</h2>
+          <ol>
+            {% for place in result.selected_places %}
+              <li>{{ place }}</li>
+            {% endfor %}
+          </ol>
+          <p>Время визитов: {{ result.visit_minutes }} мин</p>
+          <p>Переходы: {{ result.transfer_minutes }} мин</p>
+          <p>Итого: {{ result.total_minutes }} мин</p>
+          {% if result.fits_limit %}
+            {% if result.remaining_minutes %}
+              <p role="status">В запасе {{ result.remaining_minutes }} мин.</p>
+            {% else %}
+              <p role="status">Вы укладываетесь в лимит точно.</p>
+            {% endif %}
+          {% else %}
+            <p role="status">Превышение лимита: {{ result.over_limit_minutes }} мин.</p>
+          {% endif %}
+
+          {% if applied_suggestion %}
+            <p role="status">
+              Предложение принято: убрали {{ applied_suggestion.removed_place }}.
+              Было {{ applied_suggestion.before.total_minutes }} мин,
+              стало {{ applied_suggestion.after.total_minutes }} мин.
+            </p>
+          {% endif %}
+
+          {% if not result.fits_limit %}
+            <section aria-labelledby="suggestion-title">
+              <h3 id="suggestion-title">Как уложиться в лимит</h3>
+              {% if suggestion %}
+                <p>
+                  Сейчас {{ suggestion.before.total_minutes }} мин.
+                  Если убрать {{ suggestion.removed_place }},
+                  останется {{ suggestion.after.total_minutes }} мин:
+                </p>
+                <ol>
+                  {% for place in suggestion.after.selected_places %}
+                    <li>{{ place }}</li>
+                  {% endfor %}
+                </ol>
+                <form method="post">
+                  {% csrf_token %}
+                  {% for place in result.selected_places %}
+                    <input type="hidden" name="places" value="{{ place }}">
+                  {% endfor %}
+                  <input
+                    type="hidden"
+                    name="limit_minutes"
+                    value="{{ form.limit_minutes.value }}"
+                  >
+                  <button type="submit" name="action" value="apply_suggestion">
+                    Принять предложение
+                  </button>
+                </form>
+              {% else %}
+                <p role="status">
+                  Не удалось убрать одну остановку так, чтобы уложиться в лимит.
+                </p>
+              {% endif %}
+            </section>
+          {% endif %}
+        </section>
+      {% endif %}
+    </main>
+    <script>
+      // Отправляем форму после изменения полей; Django пересчитает маршрут на Python.
+      const routeForm = document.querySelector("#route-form");
+      routeForm.querySelectorAll('input[name="places"], input[name="limit_minutes"]').forEach((field) => {
+        field.addEventListener("change", () => routeForm.requestSubmit());
+      });
+    </script>
+  </body>
+</html>
