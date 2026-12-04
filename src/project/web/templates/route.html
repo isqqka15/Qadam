@@ -338,8 +338,22 @@
 {% block page_scripts %}
   <script>
     const routeForm = document.querySelector("#route-form");
+    const routeScrollKey = "qadam-route-scroll-y";
+    const savedScrollY = sessionStorage.getItem(routeScrollKey);
+    if (savedScrollY !== null) {
+      sessionStorage.removeItem(routeScrollKey);
+      const scrollY = Number(savedScrollY);
+      if (Number.isFinite(scrollY)) {
+        requestAnimationFrame(() => window.scrollTo(0, scrollY));
+      }
+    }
+
     routeForm.querySelectorAll('input[name="places"], input[name="limit_minutes"]').forEach((field) => {
-      field.addEventListener("change", () => routeForm.requestSubmit());
+      field.addEventListener("change", () => {
+        if (!routeForm.reportValidity()) return;
+        sessionStorage.setItem(routeScrollKey, String(window.scrollY));
+        routeForm.requestSubmit();
+      });
     });
   </script>
 {% endblock %}
