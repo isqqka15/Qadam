@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f3ed" />
+    <meta
+      name="description"
+      content="Соберите маршрут по культурным площадкам и проверьте, успеете ли вы за час."
+    />
+    <title>Культурная прогулка — маршрут за час</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Маршрут — на главную">
+        <span class="brand-mark" aria-hidden="true">М</span>
+        <span>МАРШРУТ<span class="brand-dot">.</span></span>
+      </a>
+      <span class="event-label"><span class="event-dot"></span> КУЛЬТУРНЫЙ ФЕСТИВАЛЬ</span>
+    </header>
+
+    <main>
+      <section class="intro" aria-labelledby="page-title">
+        <p class="eyebrow">ВАШ ГОРОД · ВАШ ТЕМП</p>
+        <h1 id="page-title">Культурная прогулка<br />за один час</h1>
+        <p class="intro-copy">
+          Выберите площадки — мы посчитаем время визитов и переходов, чтобы вы успели к отъезду.
+        </p>
+      </section>
+
+      <div class="planner">
+        <section class="panel places-panel" aria-labelledby="places-title">
+          <div class="section-heading">
+            <div>
+              <p class="step-label">ШАГ 01</p>
+              <h2 id="places-title">Куда заглянем?</h2>
+            </div>
+            <span class="selection-count" id="selection-count" aria-live="polite"></span>
+          </div>
+
+          <div class="place-list" id="place-list"></div>
+
+          <div class="limit-box">
+            <div>
+              <label for="time-limit">Сколько у вас времени?</label>
+              <p>Поставьте лимит до отъезда</p>
+            </div>
+            <div class="limit-input-wrap">
+              <input
+                id="time-limit"
+                type="number"
+                min="1"
+                step="1"
+                value="50"
+                inputmode="numeric"
+                aria-describedby="limit-error"
+              />
+              <span>мин</span>
+            </div>
+          </div>
+          <p class="field-error" id="limit-error" role="alert" hidden></p>
+        </section>
+
+        <section class="panel route-panel" aria-labelledby="route-title">
+          <div class="section-heading">
+            <div>
+              <p class="step-label">ШАГ 02</p>
+              <h2 id="route-title">Ваш маршрут</h2>
+            </div>
+            <span class="route-icon" aria-hidden="true">↗</span>
+          </div>
+
+          <div id="route-content" aria-live="polite"></div>
+        </section>
+      </div>
+
+      <footer class="page-footer">
+        <span>КУЛЬТУРА БЛИЖЕ, ЧЕМ КАЖЕТСЯ</span>
+        <span class="footer-line"></span>
+        <span>3 ПЛОЩАДКИ · 1 МАРШРУТ</span>
+      </footer>
+    </main>
+  </body>
+</html>

@@ -1,17 +1,22 @@
 import os
 
+from django.http import JsonResponse
 from django.shortcuts import render
+from django.template.loader import render_to_string
 
 from project.route import (
     PLACE_VISIT_MINUTES,
     calculate_route,
-    suggest_best_removal,
+    suggest_route_alternatives,
 )
 from project.web.forms import RouteForm
 from project.web.taraz import (
-    TARAZ_PLACES,
-    TransitRouteError,
-    get_public_transport_routes,
+    CITY_NAMES,
+    CITY_PLACES,
+    DEFAULT_ROUTE_ENDPOINTS,
+    ROUTE_TRANSPORTS,
+    RouteCalculationError,
+    get_route_options,
 )
 
 
@@ -19,7 +24,23 @@ PLACE_THEMES = {
     "Зал домбры": "Музыка",
     "Мастерская орнамента": "Ремёсла",
     "Фотогалерея": "История",
+    "Гончарная мастерская": "Ремёсла",
+    "Площадка народных игр": "Традиции",
+    "Чайная с баурсаками": "Гастрономия",
 }
+
+
+def _is_async_request(request):
+    return request.headers.get("x-requested-with") == "XMLHttpRequest"
+
+
+def _async_page_response(request, template_name, context, status, **data):
+    payload = {
+        "html": render_to_string(template_name, context, request=request),
+        "status": status,
+    }
+    payload.update(data)
+    return JsonResponse(payload)
 
 
 def home(request):
@@ -29,8 +50,9 @@ def home(request):
 def route_planner(request):
     form = RouteForm(request.POST if request.method == "POST" else None)
     result = None
-    suggestion = None
-    applied_suggestion = None
+    alternatives = []
+    applied_alternative = None
+    alternative_error = None
     empty_selection = False
 
     if request.method == "POST" and form.is_valid():
@@ -39,13 +61,19 @@ def route_planner(request):
 
         if not selected_places:
             empty_selection = True
-        elif request.POST.get("action") == "apply_suggestion":
-            applied_suggestion = suggest_best_removal(
+        elif request.POST.get("action") == "apply_alternative":
+            alternatives = suggest_route_alternatives(
                 selected_places,
                 limit_minutes,
             )
-            if applied_suggestion is not None:
-                result = applied_suggestion["after"]
+            try:
+                alternative_index = int(request.POST.get("alternative_index", ""))
+            except ValueError:
+                alternative_index = -1
+
+            if 0 <= alternative_index < len(alternatives):
+                applied_alternative = alternatives[alternative_index]
+                result = applied_alternative["after"]
                 form = RouteForm(
                     initial={
                         "places": result["selected_places"],
@@ -54,10 +82,17 @@ def route_planner(request):
                 )
             else:
                 result = calculate_route(selected_places, limit_minutes)
+                alternative_error = (
+                    "Этот вариант уже недоступен. Проверьте маршрут и выберите "
+                    "предложение ещё раз."
+                )
         else:
             result = calculate_route(selected_places, limit_minutes)
-            if not result["fits_limit"]:
-                suggestion = suggest_best_removal(selected_places, limit_minutes)
+        if result is not None and not result["fits_limit"]:
+            alternatives = suggest_route_alternatives(
+                result["selected_places"],
+                limit_minutes,
+            )
 
     places = [
         {
@@ -67,69 +102,143 @@ def route_planner(request):
         }
         for name, minutes in PLACE_VISIT_MINUTES.items()
     ]
+    context = {
+        "form": form,
+        "places": places,
+        "selected_places": form["places"].value() or [],
+        "result": result,
+        "alternatives": alternatives,
+        "applied_alternative": applied_alternative,
+        "alternative_error": alternative_error,
+        "empty_selection": empty_selection,
+        "current_page": "route_planner",
+    }
 
-    return render(
-        request,
-        "route.html",
-        {
-            "form": form,
-            "places": places,
-            "selected_places": form["places"].value() or [],
-            "result": result,
-            "suggestion": suggestion,
-            "applied_suggestion": applied_suggestion,
-            "empty_selection": empty_selection,
-            "current_page": "route_planner",
-        },
-    )
+    if _is_async_request(request):
+        if result and result["fits_limit"]:
+            status = f"Маршрут рассчитан: {result['total_minutes']} минут."
+        elif result:
+            status = f"Лимит превышен на {result['over_limit_minutes']} минут."
+        elif empty_selection:
+            status = "Выберите хотя бы одну площадку."
+        else:
+            status = "Проверьте введённые значения."
+        return _async_page_response(request, "route.html", context, status)
+    return render(request, "route.html", context)
 
 
 def taraz_map(request):
-    start_id = request.GET.get("start", "mart")
-    destination_id = request.GET.get("destination", "park")
-    api_key = os.environ.get("TWOGIS_API_KEY", "").strip()
-    route_options = []
-    route_error = None
+    requested_city_id = request.GET.get("city", "astana")
+    requested_transport = request.GET.get("transport", "public_transport")
+    route_requested = request.GET.get("show_route") == "1"
+    city_error = None
+    if requested_city_id not in CITY_PLACES:
+        city_id = "astana"
+        city_error = "Выберите город из списка."
+    else:
+        city_id = requested_city_id
 
-    if request.GET.get("show_route") == "1":
-        if start_id not in TARAZ_PLACES or destination_id not in TARAZ_PLACES:
+    transport_error = None
+    if requested_transport not in ROUTE_TRANSPORTS:
+        transport = "public_transport"
+        transport_error = "Выберите тип транспорта из списка."
+    else:
+        transport = requested_transport
+
+    places_by_id = CITY_PLACES[city_id]
+    default_start_id, default_destination_id = DEFAULT_ROUTE_ENDPOINTS[city_id]
+    requested_start_id = request.GET.get("start", default_start_id)
+    requested_destination_id = request.GET.get(
+        "destination",
+        default_destination_id,
+    )
+    route_error = city_error or transport_error
+
+    start_is_valid = requested_start_id in places_by_id
+    destination_is_valid = requested_destination_id in places_by_id
+    start_id = requested_start_id if start_is_valid else default_start_id
+    destination_id = (
+        requested_destination_id
+        if destination_is_valid
+        else default_destination_id
+    )
+
+    if route_requested and route_error is None:
+        if not start_is_valid or not destination_is_valid:
             route_error = "Выберите начальную и конечную точки из списка."
         elif start_id == destination_id:
             route_error = "Начальная и конечная точки должны различаться."
-        else:
-            if not api_key:
-                route_error = (
-                    "Для построения вариантов общественного транспорта нужен "
-                    "demo-ключ 2GIS. Задайте его в переменной TWOGIS_API_KEY "
-                    "и перезапустите Django."
-                )
-            else:
-                try:
-                    route_options = get_public_transport_routes(
-                        TARAZ_PLACES[start_id],
-                        TARAZ_PLACES[destination_id],
-                        api_key,
-                    )
-                except TransitRouteError as error:
-                    route_error = str(error)
-                else:
-                    if not route_options:
-                        route_error = (
-                            "2GIS не вернул варианты для этих точек. "
-                            "Возможно, здесь нет покрытия общественного транспорта."
-                        )
 
-    return render(
-        request,
-        "taraz_map.html",
-        {
-            "places": list(TARAZ_PLACES.values()),
-            "start_id": start_id,
-            "destination_id": destination_id,
-            "route_options": route_options,
-            "route_error": route_error,
-            "api_key_configured": bool(api_key),
-            "route_requested": request.GET.get("show_route") == "1",
-            "current_page": "taraz_map",
-        },
-    )
+    api_key = os.environ.get("TWOGIS_API_KEY", "").strip()
+    route_options = []
+
+    if route_requested and route_error is None:
+        if not api_key:
+            route_error = (
+                "Для построения маршрута нужен demo-ключ 2GIS. Задайте его "
+                "в переменной TWOGIS_API_KEY "
+                "и перезапустите Django."
+            )
+        else:
+            try:
+                route_options = get_route_options(
+                    places_by_id[start_id],
+                    places_by_id[destination_id],
+                    api_key,
+                    transport,
+                )
+            except RouteCalculationError as error:
+                route_error = str(error)
+            else:
+                if not route_options:
+                    route_error = (
+                        "2GIS не вернул варианты для этих точек и выбранного "
+                        "типа транспорта. Проверьте покрытие в этом городе."
+                    )
+
+    context = {
+        "cities": [
+            {"id": city_id, "name": city_name}
+            for city_id, city_name in CITY_NAMES.items()
+        ],
+        "city_id": city_id,
+        "city_name": CITY_NAMES[city_id],
+        "places": list(places_by_id.values()),
+        "start_id": start_id,
+        "destination_id": destination_id,
+        "transport_options": [
+            {"id": transport_id, "name": transport_name}
+            for transport_id, transport_name in ROUTE_TRANSPORTS.items()
+        ],
+        "transport": transport,
+        "transport_name": ROUTE_TRANSPORTS[transport],
+        "route_options": route_options,
+        "route_error": route_error,
+        "api_key_configured": bool(api_key),
+        "route_requested": route_requested,
+        "current_page": "taraz_map",
+    }
+
+    if _is_async_request(request):
+        if route_options:
+            status = (
+                f"Найдено вариантов ({ROUTE_TRANSPORTS[transport]}): "
+                f"{len(route_options)}."
+            )
+        elif route_error:
+            status = route_error
+        else:
+            status = f"Выбран город: {CITY_NAMES[city_id]}."
+        response = _async_page_response(
+            request,
+            "taraz_map.html",
+            context,
+            status,
+            places=context["places"],
+            route_options=route_options,
+            city_id=city_id,
+            city_name=context["city_name"],
+            transport=transport,
+        )
+        return response
+    return render(request, "taraz_map.html", context)

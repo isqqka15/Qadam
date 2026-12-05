@@ -1,7 +1,13 @@
+from itertools import combinations
+
+
 PLACE_VISIT_MINUTES = {
     "Зал домбры": 20,
     "Мастерская орнамента": 30,
     "Фотогалерея": 15,
+    "Гончарная мастерская": 20,
+    "Площадка народных игр": 15,
+    "Чайная с баурсаками": 15,
 }
 
 MINUTES_PER_TRANSFER = 5
@@ -35,35 +41,57 @@ def calculate_route(selected_places: list[str], limit_minutes: int) -> dict:
     }
 
 
-def suggest_best_removal(
+def suggest_route_alternatives(
     selected_places: list[str],
     limit_minutes: int,
-) -> dict | None:
+) -> list[dict]:
     route_before = calculate_route(selected_places, limit_minutes)
     if route_before["fits_limit"]:
-        return None
+        return []
 
-    best_suggestion = None
-    for place_to_remove in selected_places:
-        remaining_places = [
-            place for place in selected_places if place != place_to_remove
-        ]
-        if not remaining_places:
-            continue
+    replacement_places = [
+        place for place in PLACE_VISIT_MINUTES if place not in selected_places
+    ]
+    suggestions = []
+    seen_routes = set()
 
-        route_after = calculate_route(remaining_places, limit_minutes)
-        if not route_after["fits_limit"]:
-            continue
+    for remove_count in range(1, len(selected_places) + 1):
+        for removed_places in combinations(selected_places, remove_count):
+            retained_places = [
+                place for place in selected_places if place not in removed_places
+            ]
+            candidates = [(retained_places, None)] if retained_places else []
+            candidates.extend(
+                (retained_places + [place], place)
+                for place in replacement_places
+            )
 
-        if (
-            best_suggestion is None
-            or route_after["total_minutes"]
-            > best_suggestion["after"]["total_minutes"]
-        ):
-            best_suggestion = {
-                "removed_place": place_to_remove,
-                "before": route_before,
-                "after": route_after,
-            }
+            for candidate_places, added_place in candidates:
+                if not candidate_places:
+                    continue
+                route_after = calculate_route(candidate_places, limit_minutes)
+                if not route_after["fits_limit"]:
+                    continue
 
-    return best_suggestion
+                route_key = tuple(candidate_places)
+                if route_key in seen_routes:
+                    continue
+                seen_routes.add(route_key)
+                suggestions.append(
+                    {
+                        "removed_places": list(removed_places),
+                        "added_place": added_place,
+                        "before": route_before,
+                        "after": route_after,
+                    }
+                )
+
+    suggestions.sort(
+        key=lambda suggestion: (
+            -len(suggestion["after"]["selected_places"]),
+            suggestion["added_place"] is None,
+            -suggestion["after"]["total_minutes"],
+            len(suggestion["removed_places"]),
+        )
+    )
+    return suggestions[:3]

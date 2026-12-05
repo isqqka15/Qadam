@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Как добраться в Таразе — Qadam{% endblock %}
+{% block title %}Городской навигатор — Qadam{% endblock %}
 
 {% block extra_head %}
   <link
@@ -39,12 +39,29 @@
   }
   .map-panel select {
     width: 100%;
-    padding: 11px 12px;
-    border: 1px solid rgba(196,190,230,.38);
-    border-radius: 10px;
+    padding: 13px 42px 13px 14px;
+    border: 1px solid rgba(170,153,220,.55);
+    border-radius: 16px;
     color: #1b1930;
-    background: #f8f7ff;
+    background-color: #f8f7ff;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%235b4b83' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 15px center;
+    background-size: 16px;
+    box-shadow: 0 7px 18px rgba(5,7,27,.16), inset 0 1px 1px rgba(255,255,255,.9);
     font: inherit;
+    appearance: none;
+    cursor: pointer;
+    transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+  }
+  .map-panel select:hover {
+    transform: translateY(-1px);
+    border-color: rgba(167,125,255,.8);
+  }
+  .map-panel select:focus-visible {
+    outline: 3px solid rgba(120,225,255,.8);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px rgba(117,59,255,.16);
   }
   .map-panel button { width: 100%; margin-top: 17px; padding: 12px; }
   .key-note,
@@ -57,6 +74,7 @@
   .map-aura {
     position: relative;
     z-index: 0;
+    align-self: start;
     min-width: 0;
     padding: 11px;
     border-radius: 30px;
@@ -105,6 +123,16 @@
   .route-option ol { padding-left: 20px; }
   .map-credits { margin: 16px 4px 0; }
   .map-credits a { color: #d0caff; }
+  .map-async-announcement {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
   @media (max-width: 860px) {
     .map-workspace { grid-template-columns: 1fr; }
     .map-aura { grid-row: 1; }
@@ -118,19 +146,40 @@
 
 {% block content %}
   <header class="page-hero map-hero">
-    <p class="eyebrow"><span class="live-dot"></span> IT FEST 2026 · HUMAN + AI</p>
-    <h1>Как добраться <span>в Таразе</span></h1>
+    <p class="eyebrow"><span class="live-dot"></span> QADAM · ГОРОДСКИЕ МАРШРУТЫ</p>
+    <h1>Навигатор <span>по городам</span></h1>
     <p>
-      Выбери две точки и посмотри варианты пути автобусом и пешком.
+      Астана выбрана по умолчанию. Выбери город, тип транспорта и две точки,
+      чтобы посмотреть варианты пути.
       Время примерное — расписание и точное прибытие не показываются.
     </p>
   </header>
 
+  <p id="map-async-announcement" class="map-async-announcement" aria-live="polite"></p>
+
   <div class="map-workspace">
-    <section class="glass-card map-panel" aria-label="Выбор маршрута">
+    <section id="map-controls" class="glass-card map-panel" aria-label="Выбор маршрута">
       <h2>Точки маршрута</h2>
-      <p class="panel-intro">Выбери начало и место, куда хочешь попасть.</p>
-      <form method="get">
+      <p class="panel-intro">Выбери город, начало и место, куда хочешь попасть.</p>
+      <form id="city-route-form" method="get" action="{% url 'taraz_map' %}">
+        <label for="city">Город</label>
+        <select id="city" name="city">
+          {% for city in cities %}
+            <option value="{{ city.id }}" {% if city_id == city.id %}selected{% endif %}>
+              {{ city.name }}
+            </option>
+          {% endfor %}
+        </select>
+
+        <label for="transport">Тип транспорта</label>
+        <select id="transport" name="transport">
+          {% for option in transport_options %}
+            <option value="{{ option.id }}" {% if transport == option.id %}selected{% endif %}>
+              {{ option.name }}
+            </option>
+          {% endfor %}
+        </select>
+
         <label for="start">Откуда</label>
         <select id="start" name="start">
           {% for place in places %}
@@ -155,7 +204,7 @@
         <p class="key-note">2GIS подключён · ключ хранится на сервере</p>
       {% else %}
         <p class="key-note">
-          Для реальных вариантов автобусов нужен demo-ключ 2GIS.
+          Для расчёта маршрутов нужен demo-ключ 2GIS.
           Ключ задаётся на сервере и не отправляется в браузер.
           <a href="https://platform.2gis.ru/" target="_blank" rel="noopener noreferrer">
             Создать ключ в 2GIS Platform Manager
@@ -173,7 +222,7 @@
 
       {% for option in route_options %}
         <article class="route-option">
-          <h3>Вариант {{ forloop.counter }}</h3>
+          <h3>Вариант {{ forloop.counter }} · {{ transport_name }}</h3>
           <p>
             Примерно {{ option.approximate_minutes }} мин ·
             {{ option.distance_km|floatformat:1 }} км ·
@@ -192,63 +241,149 @@
     </section>
 
     <div class="map-aura">
-      <div id="map" role="img" aria-label="Карта точек Тараза и маршрута"></div>
+      <div
+        id="map"
+        role="region"
+        aria-label="Интерактивная карта точек города {{ city_name }} и маршрута"
+      ></div>
     </div>
   </div>
 
   <p class="map-credits">
-    Карта: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.
+    Карта: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>,
+    плитки <a href="https://www.openstreetmap.de/">OpenStreetMap.de</a>.
     Варианты транспорта: 2GIS.
   </p>
 {% endblock %}
 
 {% block page_scripts %}
-  {{ places|json_script:"taraz-places" }}
-  {{ route_options|json_script:"taraz-routes" }}
+  {{ places|json_script:"city-places" }}
+  {{ route_options|json_script:"city-routes" }}
+  {{ city_id|json_script:"city-id" }}
   <script
     src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
     crossorigin=""
   ></script>
   <script>
-    const places = JSON.parse(document.querySelector("#taraz-places").textContent);
-    const routes = JSON.parse(document.querySelector("#taraz-routes").textContent);
-    const map = L.map("map").setView([42.89, 71.37], 11);
+    let activeCity = JSON.parse(document.querySelector("#city-id").textContent);
+    let places = JSON.parse(document.querySelector("#city-places").textContent);
+    let routes = JSON.parse(document.querySelector("#city-routes").textContent);
+    const map = L.map("map", { maxBoundsViscosity: 1.0 })
+      .setView([42.89, 71.37], 11);
 
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    L.tileLayer("https://tile.openstreetmap.de/{z}/{x}/{y}.png", {
       maxZoom: 19,
-      attribution: "&copy; OpenStreetMap contributors"
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · ' +
+        '<a href="https://www.openstreetmap.de/">OpenStreetMap.de</a>'
     }).addTo(map);
 
-    const markers = [];
-    places.forEach((place) => {
-      const marker = L.marker([place.lat, place.lon])
-        .bindPopup(place.name)
-        .addTo(map);
-      markers.push(marker.getLatLng());
-    });
-
+    const markerLayer = L.layerGroup().addTo(map);
+    const routeLayer = L.layerGroup().addTo(map);
     const routeColors = ["#176b87", "#d05b35", "#6d55a3"];
-    routes.forEach((route, routeIndex) => {
-      route.segments.forEach((segment) => {
-        if (segment.geometry.length > 1) {
-          L.polyline(segment.geometry, {
-            color: segment.kind === "transit" ? routeColors[routeIndex % routeColors.length] : "#78858c",
-            weight: segment.kind === "transit" ? 5 : 3,
-            dashArray: segment.kind === "walk" ? "6 7" : null
-          }).addTo(map);
-        }
+
+    function renderMap(shouldFitBounds) {
+      markerLayer.clearLayers();
+      routeLayer.clearLayers();
+      const markerPoints = [];
+
+      places.forEach((place) => {
+        const marker = L.marker([place.lat, place.lon], {
+          alt: place.name,
+          title: place.name
+        })
+          .bindPopup(place.name)
+          .addTo(markerLayer);
+        markerPoints.push(marker.getLatLng());
       });
+
+      routes.forEach((route, routeIndex) => {
+        route.segments.forEach((segment) => {
+          if (segment.geometry.length > 1) {
+            const isWalking = segment.kind === "walk";
+            L.polyline(segment.geometry, {
+              color: isWalking ? "#78858c" : routeColors[routeIndex % routeColors.length],
+              weight: isWalking ? 3 : 5,
+              dashArray: isWalking ? "6 7" : null
+            }).addTo(routeLayer);
+          }
+        });
+      });
+
+      if (shouldFitBounds) {
+        const placeBounds = L.latLngBounds(markerPoints);
+        if (placeBounds.isValid()) {
+          map.setMaxBounds(placeBounds.pad(0.2));
+          map.fitBounds(placeBounds.pad(0.04), {
+            padding: [24, 24],
+            maxZoom: 14
+          });
+        }
+      }
+    }
+
+    renderMap(true);
+
+    const announcement = document.querySelector("#map-async-announcement");
+    let mapRequestController = null;
+
+    async function updateCityMap(form, showRoute) {
+      if (mapRequestController) mapRequestController.abort();
+      mapRequestController = new AbortController();
+      const params = new URLSearchParams(new FormData(form));
+      if (showRoute) params.set("show_route", "1");
+      else params.delete("show_route");
+
+      const url = new URL(form.action || window.location.href, window.location.href);
+      url.search = params.toString();
+      const response = await fetch(url, {
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+        credentials: "same-origin",
+        signal: mapRequestController.signal
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.status || "Не удалось обновить карту.");
+
+      const parsed = new DOMParser().parseFromString(payload.html, "text/html");
+      const replacement = parsed.querySelector("#map-controls");
+      const current = document.querySelector("#map-controls");
+      if (!replacement || !current) throw new Error("Не удалось обновить список точек.");
+      current.replaceWith(replacement);
+      places = payload.places;
+      routes = payload.route_options;
+      const cityChanged = activeCity !== payload.city_id;
+      activeCity = payload.city_id;
+      document.querySelector("#map").setAttribute(
+        "aria-label",
+        `Карта точек города ${payload.city_name} и маршрута`
+      );
+      renderMap(cityChanged);
+      announcement.textContent = payload.status;
+    }
+
+    document.addEventListener("change", (event) => {
+      const field = event.target;
+      if (!field.matches("#city")) return;
+      const form = field.closest("#city-route-form");
+      if (form) {
+        updateCityMap(form, false).catch((error) => {
+          if (error.name === "AbortError") return;
+          announcement.textContent = error.message || "Не удалось обновить город.";
+          console.error(error);
+        });
+      }
     });
 
-    const bounds = L.latLngBounds(markers);
-    routes.forEach((route) => {
-      route.segments.forEach((segment) => {
-        segment.geometry.forEach((point) => bounds.extend(point));
+    document.addEventListener("submit", (event) => {
+      const form = event.target;
+      if (!form.matches("#city-route-form")) return;
+      event.preventDefault();
+      updateCityMap(form, true).catch((error) => {
+        if (error.name === "AbortError") return;
+        announcement.textContent = error.message || "Не удалось построить маршрут.";
+        console.error(error);
       });
     });
-    if (bounds.isValid()) {
-      map.fitBounds(bounds, { padding: [20, 20] });
-    }
   </script>
 {% endblock %}

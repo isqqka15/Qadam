@@ -9,7 +9,7 @@
   .home-hero > p:last-child { margin-right: auto; margin-left: auto; }
   .entry-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, .9fr);
     gap: 20px;
   }
   .entry-card {
@@ -42,6 +42,13 @@
     transition: opacity .22s ease;
   }
   .entry-card--map::before { background: rgba(62,115,255,.27); }
+  .entry-card--culture {
+    border-color: rgba(243,112,213,.38);
+    background: linear-gradient(145deg, rgba(62,31,96,.96), rgba(15,17,42,.96));
+    box-shadow: 0 24px 64px rgba(2,4,18,.3), 0 0 38px rgba(227,59,186,.14), inset 0 1px rgba(255,255,255,.1);
+    animation: card-arrive .5s ease-out both;
+  }
+  .entry-card--map { animation: card-arrive .5s .08s ease-out both; }
   .entry-card:hover {
     transform: translateY(-5px);
     border-color: rgba(221,177,255,.48);
@@ -121,6 +128,10 @@
   }
   .entry-card:hover .entry-arrow { transform: translateX(4px); background: rgba(255,255,255,.15); }
   .home-note { margin: 22px 0 0; color: #aaa7c3; text-align: center; font-size: 13px; }
+  @keyframes card-arrive {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
   @media (max-width: 760px) {
     .entry-grid { grid-template-columns: 1fr; }
     .entry-card { min-height: 300px; }
@@ -133,13 +144,17 @@
 
 {% block content %}
   <header class="page-hero home-hero">
-    <p class="eyebrow"><span class="live-dot"></span> QADAM · CULTURE &amp; TRAVELTECH</p>
-    <h1>С чего начнём? <span>Выбери свой маршрут</span></h1>
-    <p>Спланируй культурный час или узнай, как добраться до интересных мест Тараза.</p>
+    <p class="eyebrow"><span class="live-dot"></span> QADAM · КУЛЬТУРНАЯ ЯРМАРКА</p>
+    <h1>Культурная прогулка <span>начинается здесь</span></h1>
+    <p>Собери маршрут по павильонам или выбери город и посмотри, как добраться до интересных мест.</p>
   </header>
 
   <section class="entry-grid" aria-label="Выбор раздела">
-    <a class="entry-card entry-card--culture" href="{% url 'route_planner' %}">
+    <a
+      class="entry-card entry-card--culture"
+      href="{% url 'route_planner' %}"
+      aria-label="Открыть культурную прогулку"
+    >
       <div class="entry-top">
         <span class="entry-number">01 / PLAN</span>
         <span class="entry-icon" aria-hidden="true">
@@ -151,20 +166,24 @@
       </div>
       <div class="entry-copy">
         <h2>Культурная прогулка</h2>
-        <p>Собери маршрут по площадкам и проверь, успеешь ли до отъезда.</p>
+        <p>Выбери павильоны ярмарки, задай лимит времени и собери маршрут, который подходит именно тебе.</p>
         <div class="entry-tags">
           <span>Лимит времени</span>
-          <span>3 площадки</span>
-          <span>Умный расчёт</span>
+          <span>Схема ярмарки</span>
+          <span>Варианты замены</span>
         </div>
       </div>
       <span class="entry-action">
-        <span>Спланировать прогулку</span>
+        <span>Начать прогулку</span>
         <span class="entry-arrow" aria-hidden="true">→</span>
       </span>
     </a>
 
-    <a class="entry-card entry-card--map" href="{% url 'taraz_map' %}">
+    <a
+      class="entry-card entry-card--map"
+      href="{% url 'taraz_map' %}"
+      aria-label="Открыть городской навигатор"
+    >
       <div class="entry-top">
         <span class="entry-number">02 / EXPLORE</span>
         <span class="entry-icon" aria-hidden="true">
@@ -176,16 +195,16 @@
         </span>
       </div>
       <div class="entry-copy">
-        <h2>Как добраться в Таразе</h2>
-        <p>Выбери начало и цель — посмотри варианты пути автобусом и пешком.</p>
+        <h2>Навигатор по Астане и Таразу</h2>
+        <p>Астана выбрана по умолчанию. Выбери точку начала и цель — посмотри варианты пути.</p>
         <div class="entry-tags">
-          <span>Карта города</span>
+          <span>Два города</span>
           <span>Автобус + пешком</span>
           <span>Примерное время</span>
         </div>
       </div>
       <span class="entry-action">
-        <span>Посмотреть варианты пути</span>
+        <span>Открыть навигатор</span>
         <span class="entry-arrow" aria-hidden="true">→</span>
       </span>
     </a>

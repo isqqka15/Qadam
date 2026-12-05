@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qadam — культурная прогулка · IT FEST 2026</title>
+<style>
+  :root{color-scheme:dark}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;font-family:system-ui,"Segoe UI",Arial,sans-serif;color:#e8eef5;
+    background:radial-gradient(900px 500px at 15% 0%,#12354f 0%,transparent 60%),#0a1118}
+  main{max-width:960px;margin:0 auto;padding:48px 20px 64px}
+  .tag{letter-spacing:.14em;font-size:12px;color:#5fd0c5;text-transform:uppercase}
+  h1{font-size:clamp(32px,6vw,56px);margin:8px 0 12px}
+  p.lead{font-size:18px;line-height:1.55;color:#b8c7d6;max-width:680px}
+  .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-top:32px}
+  a.card{display:block;padding:20px;border:1px solid #23394d;border-radius:14px;background:#0f1b27;
+    color:inherit;text-decoration:none;transition:transform .2s,border-color .2s}
+  a.card:hover,a.card:focus-visible{transform:translateY(-3px);border-color:#5fd0c5;outline:none}
+  a.card b{display:block;font-size:18px;margin-bottom:6px}
+  a.card span{color:#9fb3c6;font-size:14px;line-height:1.45}
+  .note{margin-top:32px;padding:16px 20px;border-left:3px solid #5fd0c5;background:#0f1b27;border-radius:8px;
+    color:#b8c7d6;font-size:14px;line-height:1.55}
+  code{background:#16273a;padding:2px 6px;border-radius:5px}
+  footer{margin-top:40px;font-size:13px;color:#7b8fa3}
+</style>
+</head>
+<body>
+<main>
+  <div class="tag">IT FEST 2026 · Co-Pilot Final · Culture &amp; TravelTech</div>
+  <h1>Qadam</h1>
+  <p class="lead">Культурная прогулка за один час: выбери места, задай лимит времени, получи расчёт визитов и переходов и подбор замены, если маршрут не укладывается.</p>
+
+  <div class="grid">
+    <a class="card" href="presentation/"><b>Презентация</b><span>Интерактивная презентация проекта: Human + AI.</span></a>
+    <a class="card" href="walk/"><b>Демо: культурная прогулка</b><span>Статический прототип: выбор площадок, лимит времени, замена остановки.</span></a>
+    <a class="card" href="assets/Qadam_IT_FEST_2026_presentation.pdf"><b>Презентация (PDF)</b><span>7 слайдов для жюри.</span></a>
+    <a class="card" href="assets/qadam_demo_3min.mp4"><b>Резервное видео</b><span>Демонстрация основного сценария, до 3 минут.</span></a>
+    <a class="card" href="https://github.com/isqqka15/Qadam"><b>Репозиторий</b><span>Исходный код Django-проекта и история изменений.</span></a>
+  </div>
+
+  <div class="note">
+    Полная версия Qadam (культурная прогулка, городской навигатор Астана/Тараз, доступность) — приложение на Django,
+    на GitHub Pages оно не запускается. Запуск локально: <code>python -m pip install -r requirements.txt</code>,
+    затем <code>python manage.py runserver</code>. Подробности — в README репозитория.
+  </div>
+  <footer>Команда Cyber Barys · IT FEST 2026</footer>
+</main>
+</body>
+</html>

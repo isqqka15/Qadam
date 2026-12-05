@@ -14,3 +14,11 @@ class RouteForm(forms.Form):
         initial=50,
         error_messages={"min_value": "Введите число минут больше нуля."},
     )
+
+    def clean_places(self):
+        places = self.cleaned_data["places"]
+        if len(places) != len(set(places)):
+            raise forms.ValidationError(
+                "Каждую площадку можно выбрать только один раз."
+            )
+        return places

@@ -72,7 +72,67 @@
     margin: 0;
     accent-color: #db41c5;
   }
-  .place-copy { font-size: 14px; font-weight: 650; }
+  .fair-map {
+    position: relative;
+    overflow: hidden;
+    padding: 18px;
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 17px;
+    background:
+      linear-gradient(90deg, transparent 49.6%, rgba(116,213,255,.12) 49.6% 50.4%, transparent 50.4%),
+      linear-gradient(0deg, transparent 49.6%, rgba(116,213,255,.12) 49.6% 50.4%, transparent 50.4%),
+      radial-gradient(ellipse at center, rgba(97,74,175,.22), rgba(11,14,34,.45));
+  }
+  .fair-map::before,
+  .fair-map::after {
+    position: absolute;
+    z-index: 0;
+    border: 1px dashed rgba(125,215,255,.3);
+    border-radius: 50%;
+    content: "";
+    pointer-events: none;
+  }
+  .fair-map::before { inset: 20% 12%; }
+  .fair-map::after { inset: 35% 22%; }
+  .fair-map-label {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+    color: #b7eaff;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .12em;
+  }
+  .fair-map-label--bottom { margin: 12px 0 0; }
+  .fair-map-stops {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .place-choice {
+    min-width: 0;
+    margin: 0;
+    padding: 11px;
+    border-radius: 12px;
+    background: rgba(15,18,44,.86);
+  }
+  .place-copy { display: grid; gap: 2px; font-size: 13px; font-weight: 700; }
+  .place-copy small { color: #b9b5d2; font-size: 11px; font-weight: 500; }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
   .time-limit {
     margin: 18px 0 0;
     padding: 16px;
@@ -187,22 +247,33 @@
   }
   .suggestion-box h3 { margin: 0 0 8px; color: #ffe4bb; font-size: 16px; }
   .suggestion-box p { color: #e9dcc8; font-size: 14px; }
-  .suggestion-box ol { color: #fff; }
+  .alternative-option {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255,255,255,.1);
+  }
+  .alternative-option p { margin: 0 0 8px; }
   .suggestion-box button { width: 100%; padding: 11px 14px; }
   @media (max-width: 800px) {
     .planner-layout { grid-template-columns: 1fr; }
     .empty-result { min-height: 220px; }
   }
+  @media (max-width: 520px) {
+    .fair-map { padding: 12px; }
+    .fair-map-stops { grid-template-columns: 1fr; }
+  }
 {% endblock %}
 
 {% block content %}
   <header class="page-hero planner-hero">
-    <p class="eyebrow"><span class="live-dot"></span> CULTURE &amp; TRAVELTECH · ТАРАЗ</p>
-    <h1>Культурная прогулка <span>за один час</span></h1>
-    <p>Выбери площадки, задай лимит времени и собери маршрут, который подходит именно тебе.</p>
+    <p class="eyebrow"><span class="live-dot"></span> QADAM · КУЛЬТУРНАЯ ЯРМАРКА</p>
+    <h1>Культурная прогулка <span>в своём темпе</span></h1>
+    <p>Отметь павильоны на схеме, задай лимит времени и собери свой маршрут по ярмарке.</p>
   </header>
 
-  <div class="planner-layout">
+  <p id="async-announcement" class="sr-only" aria-live="polite"></p>
+
+  <div id="planner-layout" class="planner-layout">
     <section class="glass-card planner-card" aria-labelledby="planner-title">
       <div class="card-heading">
         <h2 id="planner-title">План прогулки</h2>
@@ -212,18 +283,27 @@
       <form id="route-form" method="post">
         {% csrf_token %}
         <fieldset class="place-list">
-          <legend>Выберите площадки</legend>
-          {% for place in places %}
-            <label class="place-choice">
-              <input
-                type="checkbox"
-                name="places"
-                value="{{ place.name }}"
-                {% if place.name in selected_places %}checked{% endif %}
-              >
-              <span class="place-copy">{{ place.name }} — {{ place.theme }}, {{ place.minutes }} мин</span>
-            </label>
-          {% endfor %}
+          <legend>Выбери павильоны на схеме ярмарки</legend>
+          <div class="fair-map" role="group" aria-label="Схема вымышленной ярмарки">
+            <div class="fair-map-label"><span>ВХОД</span><span>ПЛОЩАДКА QADAM</span></div>
+            <div class="fair-map-stops">
+              {% for place in places %}
+                <label class="place-choice">
+                  <input
+                    type="checkbox"
+                    name="places"
+                    value="{{ place.name }}"
+                    {% if place.name in selected_places %}checked{% endif %}
+                  >
+                  <span class="place-copy">
+                    {{ place.name }}
+                    <small>{{ place.theme }} · {{ place.minutes }} мин</small>
+                  </span>
+                </label>
+              {% endfor %}
+            </div>
+            <div class="fair-map-label fair-map-label--bottom"><span>СЦЕНА</span><span>ВЫХОД</span></div>
+          </div>
           {% for error in form.places.errors %}
             <p class="field-error" role="alert">{{ error }}</p>
           {% endfor %}
@@ -275,45 +355,50 @@
           <p class="result-status" role="status">Превышение лимита: {{ result.over_limit_minutes }} мин.</p>
         {% endif %}
 
-        {% if applied_suggestion %}
+        {% if applied_alternative %}
           <p class="result-status" role="status">
-            Предложение принято: убрали {{ applied_suggestion.removed_place }}.
-            Было {{ applied_suggestion.before.total_minutes }} мин,
-            стало {{ applied_suggestion.after.total_minutes }} мин.
+            Предложение принято: убрали {{ applied_alternative.removed_places|join:", " }}.
+            {% if applied_alternative.added_place %}
+              Добавили {{ applied_alternative.added_place }}.
+            {% endif %}
+            Стало {{ applied_alternative.after.total_minutes }} мин.
           </p>
+        {% endif %}
+
+        {% if alternative_error %}
+          <p class="result-status" role="alert">{{ alternative_error }}</p>
         {% endif %}
 
         {% if not result.fits_limit %}
           <section class="suggestion-box" aria-labelledby="suggestion-title">
-            <h3 id="suggestion-title">Как уложиться в лимит</h3>
-            {% if suggestion %}
-              <p>
-                Сейчас {{ suggestion.before.total_minutes }} мин.
-                Если убрать {{ suggestion.removed_place }},
-                останется {{ suggestion.after.total_minutes }} мин:
-              </p>
-              <ol>
-                {% for place in suggestion.after.selected_places %}
-                  <li>{{ place }}</li>
-                {% endfor %}
-              </ol>
-              <form method="post">
-                {% csrf_token %}
-                {% for place in result.selected_places %}
-                  <input type="hidden" name="places" value="{{ place }}">
-                {% endfor %}
-                <input
-                  type="hidden"
-                  name="limit_minutes"
-                  value="{{ form.limit_minutes.value }}"
-                >
-                <button type="submit" name="action" value="apply_suggestion">
-                  Принять предложение
-                </button>
-              </form>
+            <h3 id="suggestion-title">Выбери, что заменить</h3>
+            {% if alternatives %}
+              <p>Маршрут занимает {{ result.total_minutes }} мин. Варианты укладываются в лимит {{ form.limit_minutes.value }} мин:</p>
+              {% for alternative in alternatives %}
+                <form class="alternative-option alternative-form" method="post">
+                  {% csrf_token %}
+                  {% for place in result.selected_places %}
+                    <input type="hidden" name="places" value="{{ place }}">
+                  {% endfor %}
+                  <input type="hidden" name="limit_minutes" value="{{ form.limit_minutes.value }}">
+                  <input type="hidden" name="action" value="apply_alternative">
+                  <input type="hidden" name="alternative_index" value="{{ forloop.counter0 }}">
+                  <p>
+                    <strong>Вариант {{ forloop.counter }}:</strong>
+                    убрать {{ alternative.removed_places|join:", " }}
+                    {% if alternative.added_place %}
+                      и добавить {{ alternative.added_place }}
+                    {% else %}
+                      без замены
+                    {% endif %}
+                    — {{ alternative.after.total_minutes }} мин.
+                  </p>
+                  <button type="submit">Выбрать этот вариант</button>
+                </form>
+              {% endfor %}
             {% else %}
               <p class="result-status" role="status">
-                Не удалось убрать одну остановку так, чтобы уложиться в лимит.
+                Не удалось подобрать вариант, который укладывается в лимит. Увеличь время или измени выбор.
               </p>
             {% endif %}
           </section>
@@ -323,11 +408,11 @@
           <span class="empty-star" aria-hidden="true">✦</span>
           <p class="eyebrow">ГОТОВ К ОТКРЫТИЯМ?</p>
           <h2>Маршрут появится здесь</h2>
-          <p>Выбери места и укажи, сколько у тебя есть времени. Мы поможем не выйти за лимит.</p>
+          <p>Выбери павильоны и укажи, сколько у тебя есть времени. Мы поможем не выйти за лимит.</p>
           <div class="feature-chips" aria-label="Возможности планировщика">
-            <span>3 культурные площадки</span>
+            <span>6 павильонов ярмарки</span>
             <span>5 минут на переход</span>
-            <span>Подбор маршрута</span>
+            <span>Варианты замены</span>
           </div>
         </div>
       {% endif %}
@@ -337,22 +422,46 @@
 
 {% block page_scripts %}
   <script>
-    const routeForm = document.querySelector("#route-form");
-    const routeScrollKey = "qadam-route-scroll-y";
-    const savedScrollY = sessionStorage.getItem(routeScrollKey);
-    if (savedScrollY !== null) {
-      sessionStorage.removeItem(routeScrollKey);
-      const scrollY = Number(savedScrollY);
-      if (Number.isFinite(scrollY)) {
-        requestAnimationFrame(() => window.scrollTo(0, scrollY));
-      }
+    const announcement = document.querySelector("#async-announcement");
+    let routeRequestController = null;
+
+    async function updateRoute(form) {
+      if (routeRequestController) routeRequestController.abort();
+      routeRequestController = new AbortController();
+      const response = await fetch(form.getAttribute("action") || window.location.href, {
+        method: "POST",
+        body: new FormData(form),
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+        credentials: "same-origin",
+        signal: routeRequestController.signal
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.status || "Не удалось обновить маршрут.");
+
+      const parsed = new DOMParser().parseFromString(payload.html, "text/html");
+      const replacement = parsed.querySelector("#planner-layout");
+      const current = document.querySelector("#planner-layout");
+      if (!replacement || !current) throw new Error("Не удалось обновить область маршрута.");
+      current.replaceWith(replacement);
+      announcement.textContent = payload.status;
     }
 
-    routeForm.querySelectorAll('input[name="places"], input[name="limit_minutes"]').forEach((field) => {
-      field.addEventListener("change", () => {
-        if (!routeForm.reportValidity()) return;
-        sessionStorage.setItem(routeScrollKey, String(window.scrollY));
-        routeForm.requestSubmit();
+    document.addEventListener("change", (event) => {
+      const field = event.target;
+      if (!field.matches('#route-form input[name="places"], #route-form input[name="limit_minutes"]')) return;
+      const form = field.closest("#route-form");
+      if (form && form.reportValidity()) form.requestSubmit();
+    });
+
+    document.addEventListener("submit", (event) => {
+      const form = event.target;
+      if (!form.matches("#route-form, .alternative-form")) return;
+      event.preventDefault();
+      if (form.id === "route-form" && !form.reportValidity()) return;
+      updateRoute(form).catch((error) => {
+        if (error.name === "AbortError") return;
+        announcement.textContent = error.message || "Не удалось обновить маршрут.";
+        console.error(error);
       });
     });
   </script>
