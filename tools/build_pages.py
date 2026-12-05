@@ -34,18 +34,12 @@ django.setup()
 from django.test import Client  # noqa: E402
 
 SCRIPT_TAG = f'<script src="{base}/pages-backend.js" defer></script>\n'
-FOOTER = '<footer class="site-footer">Qadam · Culture &amp; TravelTech'
-FOOTER_WITH_LINK = (
-    FOOTER + f' · <a href="{base}/materials/" style="color:inherit">Материалы IT FEST</a>'
-)
 
 client = Client(SERVER_NAME="localhost")
 for url_path, target in (("/", "index.html"), ("/walk/", "walk/index.html"), ("/taraz/", "taraz/index.html")):
     response = client.get(url_path)
     assert response.status_code == 200, (url_path, response.status_code)
     html = response.content.decode("utf-8")
-    assert FOOTER in html
-    html = html.replace(FOOTER, FOOTER_WITH_LINK, 1)
     html = html.replace("</body>", SCRIPT_TAG + "</body>", 1)
     out = DOCS / target
     out.parent.mkdir(parents=True, exist_ok=True)
