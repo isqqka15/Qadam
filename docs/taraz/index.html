@@ -1,0 +1,1668 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Городской навигатор — Qadam</title>
+    
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  >
+
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #f7f5ff;
+        --muted: #c5c2dc;
+        --pink: #f331ac;
+        --violet: #753bff;
+        --cyan: #54d6ff;
+      }
+      * { box-sizing: border-box; }
+      body {
+        min-height: 100vh;
+        margin: 0;
+        overflow-x: hidden;
+        color: var(--ink);
+        font: 16px/1.55 "Segoe UI", system-ui, sans-serif;
+        background: #090a19;
+      }
+      body::before,
+      body::after {
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        content: "";
+        pointer-events: none;
+      }
+      body::before {
+        inset: -18%;
+        background:
+          radial-gradient(ellipse at 10% 12%, rgba(207, 27, 159, .48), transparent 37%),
+          radial-gradient(ellipse at 89% 19%, rgba(49, 61, 226, .42), transparent 38%),
+          radial-gradient(ellipse at 49% 89%, rgba(79, 35, 155, .30), transparent 48%),
+          #090a19;
+        filter: blur(20px);
+        animation: glow-drift 24s ease-in-out infinite alternate;
+      }
+      body::after {
+        opacity: .48;
+        background-image:
+          radial-gradient(circle, rgba(255,255,255,.85) 0 1px, transparent 1.8px),
+          radial-gradient(circle, rgba(111,218,255,.9) 0 1px, transparent 2px),
+          radial-gradient(circle, rgba(255,109,218,.8) 0 1.2px, transparent 2px);
+        background-size: 97px 113px, 157px 181px, 223px 197px;
+        background-position: 0 0, 37px 53px, 81px 19px;
+        mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 80%, transparent);
+        animation: particle-drift 44s linear infinite;
+      }
+      .site-shell {
+        position: relative;
+        width: min(1360px, 100%);
+        margin: 0 auto;
+        padding: 20px clamp(16px, 3.2vw, 44px) 34px;
+      }
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        min-height: 74px;
+        padding: 12px 22px;
+        border: 1px solid rgba(255,255,255,.16);
+        border-radius: 24px;
+        background: rgba(18, 15, 42, .62);
+        box-shadow: 0 16px 55px rgba(3, 4, 17, .22), inset 0 1px rgba(255,255,255,.08);
+        backdrop-filter: blur(18px);
+      }
+      a { color: #d7d4ff; }
+      a:hover { color: #fff; }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: white;
+        font-weight: 850;
+        letter-spacing: .12em;
+        text-decoration: none;
+      }
+      .brand-mark {
+        display: grid;
+        width: 38px;
+        height: 38px;
+        place-items: center;
+        border: 1px solid rgba(255,255,255,.3);
+        border-radius: 12px;
+        background: linear-gradient(145deg, #ed36be, #633dff 70%, #21bfe9);
+        box-shadow: 0 0 24px rgba(165,69,255,.35);
+        font-size: 18px;
+        letter-spacing: 0;
+      }
+      .brand small {
+        margin-left: 3px;
+        color: #aaa6ca;
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: .12em;
+      }
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .accessibility-controls {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .accessibility-controls button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        min-height: 46px;
+        padding: 10px 14px;
+        border: 2px solid #fff;
+        border-radius: 12px;
+        color: #111;
+        background: #ffeb63;
+        box-shadow: none;
+        font-size: 15px;
+        font-weight: 800;
+      }
+      .accessibility-icon {
+        width: 22px;
+        height: 22px;
+        flex: 0 0 22px;
+      }
+      .accessibility-controls button:hover {
+        color: #000;
+        background: #fff28a;
+        box-shadow: none;
+      }
+      .accessibility-controls button[hidden] { display: none; }
+      .language-select {
+        min-height: 46px;
+        padding: 8px 34px 8px 12px;
+        border: 2px solid #fff;
+        border-radius: 12px;
+        color: #fff;
+        background: #17142d;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .skip-link {
+        position: fixed;
+        z-index: 10000;
+        top: 8px;
+        left: 8px;
+        padding: 12px 16px;
+        transform: translateY(-160%);
+        border: 2px solid #000;
+        border-radius: 8px;
+        color: #000;
+        background: #ffeb63;
+        font-weight: 800;
+      }
+      .skip-link:focus { transform: translateY(0); }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        clip-path: inset(50%);
+      }
+      .nav-links a {
+        padding: 10px 14px;
+        border: 1px solid transparent;
+        border-radius: 999px;
+        color: #d4d1e8;
+        text-decoration: none;
+        transition: background .2s ease, border-color .2s ease, color .2s ease;
+      }
+      .nav-links a:hover,
+      .nav-links a[aria-current="page"] {
+        border-color: rgba(255,255,255,.17);
+        color: white;
+        background: rgba(255,255,255,.09);
+      }
+      .page-hero {
+        position: relative;
+        isolation: isolate;
+        margin: 28px 8px 26px;
+        padding: clamp(24px, 5vw, 58px) 12px;
+      }
+      .page-hero::before {
+        position: absolute;
+        z-index: -1;
+        top: 8%;
+        left: 36%;
+        width: 48%;
+        height: 82%;
+        border-radius: 50%;
+        background: linear-gradient(110deg, rgba(224,43,178,.18), rgba(87,98,255,.18));
+        content: "";
+        filter: blur(55px);
+      }
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        margin: 0 0 13px;
+        color: #e2dfff;
+        font-size: 12px;
+        font-weight: 750;
+        letter-spacing: .16em;
+        text-transform: uppercase;
+      }
+      .live-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #54e6cf;
+        box-shadow: 0 0 14px #54e6cf;
+      }
+      .page-hero h1 {
+        max-width: 760px;
+        margin: 0;
+        font-size: clamp(38px, 5.2vw, 68px);
+        font-weight: 850;
+        line-height: 1;
+        letter-spacing: -.055em;
+        text-wrap: balance;
+      }
+      .page-hero h1 span {
+        color: transparent;
+        background: linear-gradient(95deg, #ff65cb 5%, #b28aff 49%, #6adfff 100%);
+        background-clip: text;
+        -webkit-background-clip: text;
+      }
+      .page-hero > p:last-child {
+        max-width: 640px;
+        margin: 18px 0 0;
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .glass-card {
+        border: 1px solid rgba(255,255,255,.15);
+        border-radius: 22px;
+        background: linear-gradient(150deg, rgba(31, 25, 65, .88), rgba(14, 17, 40, .9));
+        box-shadow: 0 20px 55px rgba(2, 4, 18, .24), inset 0 1px rgba(255,255,255,.06);
+        backdrop-filter: blur(16px);
+      }
+      button {
+        border: 0;
+        border-radius: 10px;
+        color: white;
+        background: linear-gradient(100deg, #7842ff, #d52bb6 58%, #ee4e9e);
+        box-shadow: 0 8px 26px rgba(154, 48, 225, .3);
+        font: inherit;
+        font-weight: 750;
+        cursor: pointer;
+        transition: transform .18s ease, box-shadow .18s ease;
+      }
+      button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 12px 30px rgba(154, 48, 225, .42);
+      }
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      a:focus-visible {
+        outline: 3px solid #78e1ff;
+        outline-offset: 3px;
+      }
+      .site-footer {
+        margin: 22px 4px 0;
+        color: #aaa7c3;
+        font-size: 12px;
+      }
+      body.low-vision {
+        color: #fff;
+        background: #000;
+        font-size: 20px;
+      }
+      body.low-vision::before,
+      body.low-vision::after,
+      body.low-vision .page-hero::before,
+      body.low-vision .entry-card::before,
+      body.low-vision .fair-map::before,
+      body.low-vision .fair-map::after {
+        display: none;
+      }
+      body.low-vision .site-shell {
+        width: 100%;
+        max-width: 1360px;
+        margin: 0 auto;
+      }
+      body.low-vision :is(
+        h1, h2, h3, h4, p, a, button, label, input, select, textarea,
+        li, small, span, legend, strong, .eyebrow, .site-footer
+      ) {
+        -webkit-text-stroke: .2px currentColor;
+        text-shadow: none;
+      }
+      body.low-vision :is(
+        p, a, button, label, input, select, textarea, li, small, span,
+        legend, strong, .eyebrow, .site-footer
+      ) {
+        font-size: max(1rem, 1em) !important;
+      }
+      body.low-vision .topbar {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+      body.low-vision .nav-links {
+        width: 100%;
+        flex-wrap: wrap;
+      }
+      body.low-vision .nav-links a {
+        flex: 1;
+        text-align: center;
+      }
+      body.low-vision .accessibility-controls { width: 100%; }
+      body.low-vision :is(.entry-grid, .planner-layout, .map-workspace) {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      body.low-vision .fair-map-stops {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+      }
+      body.low-vision .place-choice {
+        grid-template-columns: 24px minmax(0, 1fr);
+      }
+      body.low-vision .place-copy {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      body.low-vision .result-metrics {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+      }
+      body.low-vision :is(
+        .topbar, .glass-card, .entry-card, .fair-map, .time-limit,
+        .place-choice, .route-option, .suggestion-box, .result-metrics p
+      ) {
+        border: 2px solid #ffeb63;
+        color: #fff;
+        background: #000;
+        background-image: none;
+        box-shadow: none;
+        backdrop-filter: none;
+      }
+      body.low-vision :is(h1, h2, h3, h4, .step-badge, .route-badge) {
+        color: #ffeb63 !important;
+      }
+      body.low-vision .page-hero h1 span {
+        color: #ffeb63 !important;
+        background: none;
+        -webkit-text-fill-color: #ffeb63;
+      }
+      body.low-vision a {
+        color: #ffeb63 !important;
+        text-decoration: underline;
+        text-decoration-thickness: 2px;
+      }
+      body.low-vision .skip-link {
+        color: #000 !important;
+        background: #ffeb63;
+      }
+      body.low-vision button {
+        min-height: 48px;
+        border: 2px solid #fff !important;
+        color: #000 !important;
+        background: #ffeb63 !important;
+        box-shadow: none !important;
+      }
+      body.low-vision input,
+      body.low-vision select,
+      body.low-vision textarea {
+        border: 2px solid #fff !important;
+        color: #ffeb63 !important;
+        background: #000 !important;
+      }
+      body.low-vision option {
+        color: #ffeb63;
+        background: #000;
+      }
+      body.low-vision input[type="checkbox"],
+      body.low-vision input[type="radio"] {
+        accent-color: #ffeb63;
+      }
+      body.low-vision :is(
+        .map-warning, .field-error, .form-status, .result-status
+      ) {
+        border: 2px solid #ffeb63;
+        color: #fff;
+        background: #000;
+      }
+      body.low-vision .map-aura {
+        width: 100%;
+        border: 2px solid #ffeb63;
+        background: #000;
+        box-shadow: none;
+      }
+      body.low-vision #map {
+        height: clamp(360px, 55vh, 620px);
+        min-height: 360px;
+        border: 2px solid #ffeb63;
+      }
+      body.low-vision .leaflet-container { font-size: 16px; }
+      body.low-vision .leaflet-control-zoom a { font-size: 22px !important; }
+      body.low-vision :focus-visible {
+        outline: 4px solid #00ffff !important;
+        outline-offset: 3px;
+      }
+      body.low-vision *,
+      body.low-vision *::before,
+      body.low-vision *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+      body.low-vision .accessibility-controls button[aria-pressed="true"] {
+        outline: 2px solid #000;
+        outline-offset: -5px;
+      }
+      @keyframes particle-drift {
+        from { transform: translate3d(0, 0, 0); }
+        to { transform: translate3d(18px, -30px, 0); }
+      }
+      @keyframes glow-drift {
+        from { transform: translate3d(-1%, 0, 0) scale(1); }
+        to { transform: translate3d(1%, 1%, 0) scale(1.04); }
+      }
+      
+  .map-hero { margin-top: 20px; margin-bottom: 12px; padding-top: 28px; padding-bottom: 25px; }
+  .map-hero h1 span { display: block; }
+  .map-hero::before {
+    top: 0;
+    left: 30%;
+    width: 58%;
+    height: 100%;
+    background: linear-gradient(110deg, rgba(224,43,178,.2), rgba(87,98,255,.2));
+  }
+  .map-workspace {
+    display: grid;
+    grid-template-columns: minmax(250px, 330px) minmax(0, 1fr);
+    gap: 20px;
+    align-items: stretch;
+  }
+  .map-panel { padding: clamp(18px, 2.4vw, 26px); }
+  .map-panel h2 { margin: 0; color: #fff; font-size: 20px; }
+  .panel-intro { margin: 5px 0 14px; color: #bbb8d2; font-size: 13px; }
+  .map-panel label {
+    display: block;
+    margin: 15px 0 6px;
+    color: #f0edff;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .map-panel select {
+    width: 100%;
+    padding: 13px 42px 13px 14px;
+    border: 1px solid rgba(170,153,220,.55);
+    border-radius: 16px;
+    color: #1b1930;
+    background-color: #f8f7ff;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%235b4b83' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 15px center;
+    background-size: 16px;
+    box-shadow: 0 7px 18px rgba(5,7,27,.16), inset 0 1px 1px rgba(255,255,255,.9);
+    font: inherit;
+    appearance: none;
+    cursor: pointer;
+    transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+  }
+  .map-panel select:hover {
+    transform: translateY(-1px);
+    border-color: rgba(167,125,255,.8);
+  }
+  .map-panel select:focus-visible {
+    outline: 3px solid rgba(120,225,255,.8);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px rgba(117,59,255,.16);
+  }
+  .map-panel button { width: 100%; margin-top: 17px; padding: 12px; }
+  .key-note,
+  .point-note,
+  .map-credits { color: #c5c2dc; font-size: 12px; }
+  .key-note { margin: 15px 0 7px; }
+  .point-note { margin: 8px 0 0; }
+  .map-panel a { color: #9de8ff; }
+  .map-panel a:hover { color: white; }
+  .map-aura {
+    position: relative;
+    z-index: 0;
+    align-self: start;
+    min-width: 0;
+    padding: 11px;
+    border-radius: 30px;
+    background: radial-gradient(ellipse at center, rgba(255,255,255,.98) 0 54%, rgba(241,243,255,.9) 69%, rgba(220,225,255,0) 100%);
+    box-shadow: 0 0 0 1px rgba(255,255,255,.2), 0 0 76px rgba(100,91,255,.27), 0 0 130px rgba(203,54,194,.13);
+  }
+  .map-aura::before {
+    position: absolute;
+    z-index: -1;
+    inset: 12% 9%;
+    border-radius: 50%;
+    background: linear-gradient(100deg, rgba(244,80,193,.38), rgba(92,126,255,.43));
+    content: "";
+    filter: blur(44px);
+    opacity: .58;
+  }
+  #map {
+    width: 100%;
+    height: clamp(440px, 61vh, 700px);
+    min-height: 440px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,.88);
+    border-radius: 22px;
+    background: #e8eef4;
+    box-shadow: 0 8px 28px rgba(21,28,54,.17);
+  }
+  .leaflet-container { font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  .map-warning {
+    padding: 12px;
+    border: 1px solid rgba(255,196,104,.34);
+    border-left: 4px solid #ffbd5b;
+    border-radius: 8px;
+    color: #fff0d3;
+    background: rgba(110,67,25,.26);
+  }
+  .route-option {
+    margin-top: 14px;
+    padding: 14px;
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 13px;
+    background: rgba(255,255,255,.045);
+  }
+  .route-option h3 { margin: 0; color: #fff; font-size: 16px; }
+  .route-option p,
+  .route-option ol { margin-bottom: 0; color: #d1cee3; font-size: 13px; }
+  .route-option ol { padding-left: 20px; }
+  .map-credits { margin: 16px 4px 0; }
+  .map-credits a { color: #d0caff; }
+  .map-async-announcement {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+  @media (max-width: 860px) {
+    .map-workspace { grid-template-columns: 1fr; }
+    .map-aura { grid-row: 1; }
+    #map { height: 58vh; }
+  }
+  @media (max-width: 560px) {
+    .map-aura { padding: 7px; border-radius: 22px; }
+    #map { min-height: 380px; height: 54vh; border-radius: 16px; }
+  }
+
+      @media (max-width: 560px) {
+        .site-shell { padding: 12px 12px 24px; }
+        .topbar { align-items: flex-start; flex-direction: column; padding: 14px; }
+        .brand small { display: none; }
+        .nav-links { width: 100%; }
+        .nav-links a { flex: 1; padding: 9px 8px; text-align: center; font-size: 13px; }
+        .accessibility-controls { width: 100%; }
+        .accessibility-controls button { flex: 1; }
+        .page-hero { margin: 20px 4px 18px; padding: 26px 4px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          animation-duration: .01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: .01ms !important;
+          scroll-behavior: auto !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Перейти к содержимому</a>
+    <div class="site-shell">
+      <nav class="topbar" aria-label="Разделы проекта">
+        <a class="brand" href="/Qadam/">
+          <span class="brand-mark" aria-hidden="true">Q</span>
+          <span>QADAM</span>
+          <small>CULTURE / TRAVELTECH</small>
+        </a>
+        <div class="nav-links">
+          <a
+            href="/Qadam/walk/"
+            
+          >Культурный маршрут</a>
+          <a
+            href="/Qadam/taraz/"
+            aria-current="page"
+          >Городской навигатор</a>
+        </div>
+        <div class="accessibility-controls" role="group" aria-label="Настройки доступности и языка">
+          <button
+            id="vision-mode-toggle"
+            type="button"
+            aria-pressed="false"
+            aria-label="Версия для слабовидящих"
+          >
+            <svg class="accessibility-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+              <path d="M2.2 12s3.5-6.5 9.8-6.5 9.8 6.5 9.8 6.5-3.5 6.5-9.8 6.5S2.2 12 2.2 12Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="12" cy="12" r="3.1" stroke="currentColor" stroke-width="2"/>
+            </svg>
+            <span>Версия для слабовидящих</span>
+          </button>
+          <button
+            id="speech-toggle"
+            type="button"
+            aria-pressed="true"
+            hidden
+          >Озвучивание: включено</button>
+          <label class="sr-only" for="language-select">Язык интерфейса</label>
+          <select id="language-select" class="language-select" aria-label="Язык интерфейса">
+            <option value="ru">Русский</option>
+            <option value="kk">Қазақша</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+      </nav>
+      <main id="main-content" tabindex="-1">
+        
+  <header class="page-hero map-hero">
+    <p class="eyebrow"><span class="live-dot"></span> QADAM · ГОРОДСКИЕ МАРШРУТЫ</p>
+    <h1>Навигатор <span>по городам</span></h1>
+    <p>
+      Астана выбрана по умолчанию. Выбери город, тип транспорта и две точки,
+      чтобы посмотреть варианты пути.
+      Время примерное — расписание и точное прибытие не показываются.
+    </p>
+  </header>
+
+  <p id="map-async-announcement" class="map-async-announcement" aria-live="polite"></p>
+
+  <div class="map-workspace">
+    <section id="map-controls" class="glass-card map-panel" aria-label="Выбор маршрута">
+      <h2>Точки маршрута</h2>
+      <p class="panel-intro">Выбери город, начало и место, куда хочешь попасть.</p>
+      <form id="city-route-form" method="get" action="/Qadam/taraz/">
+        <label for="city">Город</label>
+        <select id="city" name="city">
+          
+            <option value="astana" selected>
+              Астана
+            </option>
+          
+            <option value="taraz" >
+              Тараз
+            </option>
+          
+        </select>
+
+        <label for="transport">Тип транспорта</label>
+        <select id="transport" name="transport">
+          
+            <option value="public_transport" selected>
+              Общественный транспорт
+            </option>
+          
+            <option value="driving" >
+              Автомобиль
+            </option>
+          
+            <option value="walking" >
+              Пешком
+            </option>
+          
+        </select>
+
+        <label for="start">Откуда</label>
+        <select id="start" name="start">
+          
+            <option value="baiterek" selected>
+              Монумент «Бәйтерек»
+            </option>
+          
+            <option value="khan_shatyr" >
+              ТРЦ «Хан Шатыр»
+            </option>
+          
+            <option value="national_museum" >
+              Национальный музей Республики Казахстан
+            </option>
+          
+            <option value="palace_of_peace" >
+              Дворец мира и согласия
+            </option>
+          
+            <option value="hazret_sultan" >
+              Мечеть Хазрет Султан
+            </option>
+          
+            <option value="abu_nasr_mosque" >
+              Мечеть Әбу Насыр әл-Фараби
+            </option>
+          
+            <option value="expo" >
+              ЭКСПО-2017 и павильон «Нур Әлем»
+            </option>
+          
+            <option value="mega_silk_way" >
+              ТРЦ Mega Silk Way
+            </option>
+          
+            <option value="central_park" >
+              Центральный парк
+            </option>
+          
+            <option value="botanical_garden" >
+              Ботанический сад
+            </option>
+          
+        </select>
+
+        <label for="destination">Куда</label>
+        <select id="destination" name="destination">
+          
+            <option value="baiterek" >
+              Монумент «Бәйтерек»
+            </option>
+          
+            <option value="khan_shatyr" selected>
+              ТРЦ «Хан Шатыр»
+            </option>
+          
+            <option value="national_museum" >
+              Национальный музей Республики Казахстан
+            </option>
+          
+            <option value="palace_of_peace" >
+              Дворец мира и согласия
+            </option>
+          
+            <option value="hazret_sultan" >
+              Мечеть Хазрет Султан
+            </option>
+          
+            <option value="abu_nasr_mosque" >
+              Мечеть Әбу Насыр әл-Фараби
+            </option>
+          
+            <option value="expo" >
+              ЭКСПО-2017 и павильон «Нур Әлем»
+            </option>
+          
+            <option value="mega_silk_way" >
+              ТРЦ Mega Silk Way
+            </option>
+          
+            <option value="central_park" >
+              Центральный парк
+            </option>
+          
+            <option value="botanical_garden" >
+              Ботанический сад
+            </option>
+          
+        </select>
+        <button type="submit" name="show_route" value="1">Показать варианты</button>
+      </form>
+
+      
+        <p class="key-note">
+          Для расчёта маршрутов нужен demo-ключ 2GIS.
+          Ключ задаётся на сервере и не отправляется в браузер.
+          <a href="https://platform.2gis.ru/" target="_blank" rel="noopener noreferrer">
+            Создать ключ в 2GIS Platform Manager
+          </a>.
+        </p>
+      
+      <p class="point-note">
+        Точки на карте указаны ориентировочно.
+        Покрытие транспорта зависит от данных 2GIS.
+      </p>
+
+      
+
+      
+    </section>
+
+    <div class="map-aura">
+      <div
+        id="map"
+        role="region"
+        aria-label="Интерактивная карта точек города Астана и маршрута"
+      ></div>
+    </div>
+  </div>
+
+  <p class="map-credits">
+    Карта: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>,
+    плитки <a href="https://www.openstreetmap.de/">OpenStreetMap.de</a>.
+    Варианты транспорта: 2GIS.
+  </p>
+
+      </main>
+      <footer class="site-footer">Qadam · Culture &amp; TravelTech · <a href="/Qadam/materials/" style="color:inherit">Материалы IT FEST</a></footer>
+    </div>
+    <p id="accessibility-status" class="sr-only" role="status" aria-live="polite"></p>
+    
+  <script id="city-places" type="application/json">[{"id": "baiterek", "name": "\u041c\u043e\u043d\u0443\u043c\u0435\u043d\u0442 \u00ab\u0411\u04d9\u0439\u0442\u0435\u0440\u0435\u043a\u00bb", "lat": 51.1282863, "lon": 71.4304556}, {"id": "khan_shatyr", "name": "\u0422\u0420\u0426 \u00ab\u0425\u0430\u043d \u0428\u0430\u0442\u044b\u0440\u00bb", "lat": 51.1325048, "lon": 71.4038607}, {"id": "national_museum", "name": "\u041d\u0430\u0446\u0438\u043e\u043d\u0430\u043b\u044c\u043d\u044b\u0439 \u043c\u0443\u0437\u0435\u0439 \u0420\u0435\u0441\u043f\u0443\u0431\u043b\u0438\u043a\u0438 \u041a\u0430\u0437\u0430\u0445\u0441\u0442\u0430\u043d", "lat": 51.120219, "lon": 71.470355}, {"id": "palace_of_peace", "name": "\u0414\u0432\u043e\u0440\u0435\u0446 \u043c\u0438\u0440\u0430 \u0438 \u0441\u043e\u0433\u043b\u0430\u0441\u0438\u044f", "lat": 51.123123, "lon": 71.4634559}, {"id": "hazret_sultan", "name": "\u041c\u0435\u0447\u0435\u0442\u044c \u0425\u0430\u0437\u0440\u0435\u0442 \u0421\u0443\u043b\u0442\u0430\u043d", "lat": 51.1254495, "lon": 71.4721422}, {"id": "abu_nasr_mosque", "name": "\u041c\u0435\u0447\u0435\u0442\u044c \u04d8\u0431\u0443 \u041d\u0430\u0441\u044b\u0440 \u04d9\u043b-\u0424\u0430\u0440\u0430\u0431\u0438", "lat": 51.126665, "lon": 71.4155688}, {"id": "expo", "name": "\u042d\u041a\u0421\u041f\u041e-2017 \u0438 \u043f\u0430\u0432\u0438\u043b\u044c\u043e\u043d \u00ab\u041d\u0443\u0440 \u04d8\u043b\u0435\u043c\u00bb", "lat": 51.0920974, "lon": 71.4146255}, {"id": "mega_silk_way", "name": "\u0422\u0420\u0426 Mega Silk Way", "lat": 51.0890861, "lon": 71.4072859}, {"id": "central_park", "name": "\u0426\u0435\u043d\u0442\u0440\u0430\u043b\u044c\u043d\u044b\u0439 \u043f\u0430\u0440\u043a", "lat": 51.1436, "lon": 71.4115}, {"id": "botanical_garden", "name": "\u0411\u043e\u0442\u0430\u043d\u0438\u0447\u0435\u0441\u043a\u0438\u0439 \u0441\u0430\u0434", "lat": 51.0917, "lon": 71.4297}]</script>
+  <script id="city-routes" type="application/json">[]</script>
+  <script id="city-id" type="application/json">"astana"</script>
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script>
+    let activeCity = JSON.parse(document.querySelector("#city-id").textContent);
+    let places = JSON.parse(document.querySelector("#city-places").textContent);
+    let routes = JSON.parse(document.querySelector("#city-routes").textContent);
+    const map = L.map("map", { maxBoundsViscosity: 1.0 })
+      .setView([42.89, 71.37], 11);
+
+    L.tileLayer("https://tile.openstreetmap.de/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · ' +
+        '<a href="https://www.openstreetmap.de/">OpenStreetMap.de</a>'
+    }).addTo(map);
+
+    const markerLayer = L.layerGroup().addTo(map);
+    const routeLayer = L.layerGroup().addTo(map);
+    const routeColors = ["#176b87", "#d05b35", "#6d55a3"];
+
+    function renderMap(shouldFitBounds) {
+      markerLayer.clearLayers();
+      routeLayer.clearLayers();
+      const markerPoints = [];
+
+      places.forEach((place) => {
+        const marker = L.marker([place.lat, place.lon], {
+          alt: place.name,
+          title: place.name
+        })
+          .bindPopup(place.name)
+          .addTo(markerLayer);
+        markerPoints.push(marker.getLatLng());
+      });
+
+      routes.forEach((route, routeIndex) => {
+        route.segments.forEach((segment) => {
+          if (segment.geometry.length > 1) {
+            const isWalking = segment.kind === "walk";
+            L.polyline(segment.geometry, {
+              color: isWalking ? "#78858c" : routeColors[routeIndex % routeColors.length],
+              weight: isWalking ? 3 : 5,
+              dashArray: isWalking ? "6 7" : null
+            }).addTo(routeLayer);
+          }
+        });
+      });
+
+      if (shouldFitBounds) {
+        const placeBounds = L.latLngBounds(markerPoints);
+        if (placeBounds.isValid()) {
+          map.setMaxBounds(placeBounds.pad(0.2));
+          map.fitBounds(placeBounds.pad(0.04), {
+            padding: [24, 24],
+            maxZoom: 14
+          });
+        }
+      }
+    }
+
+    renderMap(true);
+
+    const announcement = document.querySelector("#map-async-announcement");
+    let mapRequestController = null;
+
+    async function updateCityMap(form, showRoute) {
+      if (mapRequestController) mapRequestController.abort();
+      mapRequestController = new AbortController();
+      const params = new URLSearchParams(new FormData(form));
+      if (showRoute) params.set("show_route", "1");
+      else params.delete("show_route");
+
+      const url = new URL(form.action || window.location.href, window.location.href);
+      url.search = params.toString();
+      const response = await fetch(url, {
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+        credentials: "same-origin",
+        signal: mapRequestController.signal
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.status || "Не удалось обновить карту.");
+
+      const parsed = new DOMParser().parseFromString(payload.html, "text/html");
+      const replacement = parsed.querySelector("#map-controls");
+      const current = document.querySelector("#map-controls");
+      if (!replacement || !current) throw new Error("Не удалось обновить список точек.");
+      current.replaceWith(replacement);
+      places = payload.places;
+      routes = payload.route_options;
+      const cityChanged = activeCity !== payload.city_id;
+      activeCity = payload.city_id;
+      document.querySelector("#map").setAttribute(
+        "aria-label",
+        `Карта точек города ${payload.city_name} и маршрута`
+      );
+      renderMap(cityChanged);
+      announcement.textContent = payload.status;
+    }
+
+    document.addEventListener("change", (event) => {
+      const field = event.target;
+      if (!field.matches("#city")) return;
+      const form = field.closest("#city-route-form");
+      if (form) {
+        updateCityMap(form, false).catch((error) => {
+          if (error.name === "AbortError") return;
+          announcement.textContent = error.message || "Не удалось обновить город.";
+          console.error(error);
+        });
+      }
+    });
+
+    document.addEventListener("submit", (event) => {
+      const form = event.target;
+      if (!form.matches("#city-route-form")) return;
+      event.preventDefault();
+      updateCityMap(form, true).catch((error) => {
+        if (error.name === "AbortError") return;
+        announcement.textContent = error.message || "Не удалось построить маршрут.";
+        console.error(error);
+      });
+    });
+  </script>
+
+    <script>
+      const visionModeToggle = document.querySelector("#vision-mode-toggle");
+      const speechToggle = document.querySelector("#speech-toggle");
+      const accessibilityStatus = document.querySelector("#accessibility-status");
+      const languageSelect = document.querySelector("#language-select");
+      const kazakhTranslations = {
+        "Qadam — выбери маршрут": "Qadam — бағытты таңда",
+        "Культурная прогулка за один час — Qadam": "Бір сағаттық мәдени серуен — Qadam",
+        "Городской навигатор — Qadam": "Қала навигаторы — Qadam",
+        "Перейти к содержимому": "Негізгі мазмұнға өту",
+        "Разделы проекта": "Жоба бөлімдері",
+        "Выбор маршрута": "Бағытты таңдау",
+        "Возможности планировщика": "Жоспарлағыш мүмкіндіктері",
+        "Навигатор": "Навигатор",
+        "Культурный маршрут": "Мәдени маршрут",
+        "Городской навигатор": "Қала навигаторы",
+        "Настройки доступности и языка": "Қолжетімділік пен тіл параметрлері",
+        "Qadam · Culture & TravelTech": "Qadam · Мәдениет және саяхат технологиялары",
+        "Версия для слабовидящих": "Көру қабілеті төмен адамдарға арналған нұсқа",
+        "Озвучивание: включено": "Дыбыстау: қосулы",
+        "Озвучивание: выключено": "Дыбыстау: өшірулі",
+        "Язык интерфейса": "Интерфейс тілі",
+        "Культурная прогулка": "Мәдени серуен",
+        "начинается здесь": "осы жерден басталады",
+        "в своём темпе": "өзіңізге ыңғайлы қарқынмен",
+        "Собери маршрут по павильонам или выбери город и посмотри, как добраться до интересных мест.": "Павильондар бойынша бағыт құрастырыңыз немесе қаланы таңдап, қызықты жерлерге қалай жетуге болатынын көріңіз.",
+        "Выбор раздела": "Бөлімді таңдау",
+        "Открыть культурную прогулку": "Мәдени серуенді ашу",
+        "Выбери павильоны ярмарки, задай лимит времени и собери маршрут, который подходит именно тебе.": "Жәрмеңке павильондарын таңдап, уақыт шегін қойып, өзіңізге қолайлы бағыт құрастырыңыз.",
+        "Лимит времени": "Уақыт шегі",
+        "Схема ярмарки": "Жәрмеңке сызбасы",
+        "Варианты замены": "Ауыстыру нұсқалары",
+        "Начать прогулку": "Серуенді бастау",
+        "Открыть городской навигатор": "Қала навигаторын ашу",
+        "Навигатор по Астане и Таразу": "Астана мен Тараз навигаторы",
+        "Астана выбрана по умолчанию. Выбери точку начала и цель — посмотри варианты пути.": "Әдепкі қала — Астана. Бастапқы және баратын нүктені таңдап, жол нұсқаларын көріңіз.",
+        "Два города": "Екі қала",
+        "Автобус + пешком": "Автобус + жаяу",
+        "Примерное время": "Шамамен уақыт",
+        "Открыть навигатор": "Навигаторды ашу",
+        "Выбери нужный режим — начать можно в любой момент.": "Қажетті бөлімді таңдаңыз — кез келген уақытта бастауға болады.",
+        "QADAM · КУЛЬТУРНАЯ ЯРМАРКА": "QADAM · МӘДЕНИ ЖӘРМЕҢКЕ",
+        "Отметь павильоны на схеме, задай лимит времени и собери свой маршрут по ярмарке.": "Сызбада павильондарды белгілеп, уақыт шегін қойып, жәрмеңкедегі бағытыңызды құрастырыңыз.",
+        "План прогулки": "Серуен жоспары",
+        "01 / ВЫБОР": "01 / ТАҢДАУ",
+        "Выбери павильоны на схеме ярмарки": "Жәрмеңке сызбасынан павильондарды таңдаңыз",
+        "Схема вымышленной ярмарки": "Ойдан шығарылған жәрмеңке сызбасы",
+        "ВХОД": "КІРЕБЕРІС",
+        "ПЛОЩАДКА QADAM": "QADAM АЛАҢЫ",
+        "СЦЕНА": "САХНА",
+        "ВЫХОД": "ШЫҒЫС",
+        "Зал домбры": "Домбыра залы",
+        "Мастерская орнамента": "Ою-өрнек шеберханасы",
+        "Фотогалерея": "Фотогалерея",
+        "Гончарная мастерская": "Қыш шеберханасы",
+        "Площадка народных игр": "Ұлттық ойындар алаңы",
+        "Чайная с баурсаками": "Бауырсақ қосылған шайхана",
+        "Музыка": "Музыка",
+        "Ремёсла": "Қолөнер",
+        "История": "Тарих",
+        "Традиции": "Дәстүр",
+        "Гастрономия": "Гастрономия",
+        "Сколько у вас минут?": "Сізде қанша минут бар?",
+        "Введите число минут больше нуля.": "Нөлден үлкен минут санын енгізіңіз.",
+        "Каждую площадку можно выбрать только один раз.": "Әр алаңды тек бір рет таңдауға болады.",
+        "Рассчитать прогулку": "Серуенді есептеу",
+        "Выберите хотя бы одну площадку, чтобы построить маршрут.": "Бағыт құру үшін кемінде бір алаңды таңдаңыз.",
+        "ТВОЙ МАРШРУТ": "СІЗДІҢ БАҒЫТЫҢЫЗ",
+        "Ваш маршрут": "Бағытыңыз",
+        "Время визитов:": "Бару уақыты:",
+        "Переходы:": "Жаяу өту:",
+        "Итого:": "Барлығы:",
+        "Вы укладываетесь в лимит точно.": "Уақыт шегіне дәл сыясыз.",
+        "Выбери, что заменить": "Нені ауыстыру керегін таңдаңыз",
+        "убрать ": "алып тастау ",
+        "и добавить ": "және қосу ",
+        "без замены": "ауыстырусыз",
+        "Выбрать этот вариант": "Осы нұсқаны таңдау",
+        "Не удалось подобрать вариант, который укладывается в лимит. Увеличь время или измени выбор.": "Уақыт шегіне сай нұсқа табылмады. Уақытты көбейтіңіз немесе таңдауды өзгертіңіз.",
+        "ГОТОВ К ОТКРЫТИЯМ?": "ЖАҢАЛЫҚТАРҒА ДАЙЫНСЫЗ БА?",
+        "Маршрут появится здесь": "Бағыт осында көрсетіледі",
+        "Выбери павильоны и укажи, сколько у тебя есть времени. Мы поможем не выйти за лимит.": "Павильондарды таңдап, уақытыңызды көрсетіңіз. Біз уақыт шегінен аспауға көмектесеміз.",
+        "6 павильонов ярмарки": "Жәрмеңкенің 6 павильоны",
+        "5 минут на переход": "Өтуге 5 минут",
+        "QADAM · ГОРОДСКИЕ МАРШРУТЫ": "QADAM · ҚАЛА БАҒЫТТАРЫ",
+        "по городам": "қалалар бойынша",
+        "Астана выбрана по умолчанию. Выбери город, тип транспорта и две точки, чтобы посмотреть варианты пути. Время примерное — расписание и точное прибытие не показываются.": "Әдепкі қала — Астана. Қаланы, көлік түрін, бастапқы және баратын нүктені таңдап, жол нұсқаларын көріңіз. Уақыт шамамен көрсетіледі; кесте мен нақты келу уақыты берілмейді.",
+        "Точки маршрута": "Бағыт нүктелері",
+        "Выбери город, начало и место, куда хочешь попасть.": "Қаланы, бастапқы және баратын орынды таңдаңыз.",
+        "Город": "Қала",
+        "Тип транспорта": "Көлік түрі",
+        "Откуда": "Қайдан",
+        "Куда": "Қайда",
+        "Показать варианты": "Нұсқаларды көрсету",
+        "Общественный транспорт": "Қоғамдық көлік",
+        "Автомобиль": "Автокөлік",
+        "Пешком": "Жаяу",
+        "автобус": "автобус",
+        "троллейбус": "троллейбус",
+        "трамвай": "трамвай",
+        "маршрутка": "маршруттық такси",
+        "метро": "метро",
+        "транспорт": "көлік",
+        "Начальный участок пешком": "Жаяу бастапқы бөлік",
+        "Конечный участок пешком": "Жаяу соңғы бөлік",
+        "Продолжайте маршрут": "Бағытты жалғастырыңыз",
+        "2GIS подключён · ключ хранится на сервере": "2GIS қосылған · кілт серверде сақталады",
+        "Для расчёта маршрутов нужен demo-ключ 2GIS. Ключ задаётся на сервере и не отправляется в браузер. Создать ключ в 2GIS Platform Manager.": "Бағыттарды есептеу үшін 2GIS demo-кілті қажет. Кілт серверде орнатылады және браузерге жіберілмейді. 2GIS Platform Manager жүйесінде кілт жасау.",
+        "Точки на карте указаны ориентировочно. Покрытие транспорта зависит от данных 2GIS.": "Картадағы нүктелер шамамен көрсетілген. Көлік бағыттарының қамтуы 2GIS деректеріне байланысты.",
+        "Интерактивная карта точек города Астана и маршрута": "Астана қаласындағы нүктелер мен бағыттың интерактивті картасы",
+        "Интерактивная карта точек города Тараз и маршрута": "Тараз қаласындағы нүктелер мен бағыттың интерактивті картасы",
+        "Карта: © OpenStreetMap contributors. Варианты транспорта: 2GIS.": "Карта: © OpenStreetMap қатысушылары. Көлік нұсқалары: 2GIS.",
+        "Карта: ©": "Карта: ©",
+        "Варианты транспорта: 2GIS.": "Көлік нұсқалары: 2GIS.",
+        ". Варианты транспорта: 2GIS.": ". Көлік нұсқалары: 2GIS.",
+        "OpenStreetMap contributors": "OpenStreetMap қатысушылары",
+        "| © OpenStreetMap contributors": "| © OpenStreetMap қатысушылары",
+        "Zoom in": "Үлкейту",
+        "Zoom out": "Кішірейту",
+        "Астана": "Астана",
+        "Тараз": "Тараз",
+        "ТРЦ MART": "MART ойын-сауық орталығы",
+        "Мавзолей Тектурмас": "Тектұрмас кесенесі",
+        "Мавзолей Карахана": "Қарахан кесенесі",
+        "Мавзолей Шамансура Даутбека": "Шамансұр Дәуітбек кесенесі",
+        "ТЦ Grand Bazar": "Grand Bazar сауда орталығы",
+        "ТЦ Имити": "Имити сауда орталығы",
+        "ТЦ Mart Magnat": "Mart Magnat сауда орталығы",
+        "Парк Қайрат Рысқұлбеков": "Қайрат Рысқұлбеков саябағы",
+        "Парк «Жеңіс»": "«Жеңіс» саябағы",
+        "Парк Первого Президента": "Тұңғыш Президент саябағы",
+        "Монумент «Бәйтерек»": "«Бәйтерек» монументі",
+        "ТРЦ «Хан Шатыр»": "«Хан Шатыр» ойын-сауық орталығы",
+        "Национальный музей Республики Казахстан": "Қазақстан Республикасының Ұлттық музейі",
+        "Дворец мира и согласия": "Бейбітшілік және келісім сарайы",
+        "Мечеть Хазрет Султан": "«Әзірет Сұлтан» мешіті",
+        "Мечеть Әбу Насыр әл-Фараби": "Әбу Насыр әл-Фараби мешіті",
+        "ЭКСПО-2017 и павильон «Нур Әлем»": "ЭКСПО-2017 және «Нұр Әлем» павильоны",
+        "ТРЦ Mega Silk Way": "Mega Silk Way ойын-сауық орталығы",
+        "Центральный парк": "Орталық саябақ",
+        "Ботанический сад": "Ботаникалық бақ",
+        "выбрано": "таңдалды",
+        "не выбрано": "таңдалмады",
+        "включено": "қосулы",
+        "выключено": "өшірулі",
+        "Обычная версия включена.": "Қалыпты нұсқа қосылды.",
+        "Версия для слабовидящих включена. Элементы озвучиваются при переходе к ним.": "Көру қабілеті төмен адамдарға арналған нұсқа қосылды. Элементтерге ауысқанда олар дыбысталады.",
+        "Версия для слабовидящих включена. Встроенное озвучивание не поддерживается браузером.": "Көру қабілеті төмен адамдарға арналған нұсқа қосылды. Браузерде кіріктірілген дыбыстау қолжетімді емес.",
+        "Встроенное озвучивание не поддерживается браузером.": "Браузерде кіріктірілген дыбыстау қолжетімді емес.",
+        "Настройка действует, но браузер не разрешил сохранить её.": "Параметр қолданылды, бірақ браузер оны сақтауға рұқсат бермеді.",
+        "Озвучивание включено.": "Дыбыстау қосылды.",
+        "Озвучивание выключено.": "Дыбыстау өшірілді.",
+        "Язык переключён на казахский.": "Интерфейс тілі қазақшаға ауыстырылды.",
+        "Язык переключён на русский.": "Интерфейс тілі орысшаға ауыстырылды.",
+        "Выберите город из списка.": "Тізімнен қаланы таңдаңыз.",
+        "Выберите тип транспорта из списка.": "Тізімнен көлік түрін таңдаңыз.",
+        "Выберите начальную и конечную точки из списка.": "Тізімнен бастапқы және баратын нүктелерді таңдаңыз.",
+        "Начальная и конечная точки должны различаться.": "Бастапқы және баратын нүктелер әртүрлі болуы керек.",
+        "2GIS временно ограничил количество запросов (HTTP 429). Возможно, исчерпан лимит ключа; подождите и попробуйте позже.": "2GIS сұраулар санын уақытша шектеді (HTTP 429). Кілт лимиті таусылған болуы мүмкін; күтіп, кейінірек қайталап көріңіз.",
+        "Для построения маршрута нужен demo-ключ 2GIS. Задайте его в переменной TWOGIS_API_KEY и перезапустите Django.": "Бағыт құру үшін 2GIS demo-кілті қажет. Оны TWOGIS_API_KEY айнымалысына енгізіп, Django серверін қайта іске қосыңыз.",
+        "2GIS не вернул варианты для этих точек и выбранного типа транспорта. Проверьте покрытие в этом городе.": "2GIS бұл нүктелер мен таңдалған көлік түрі үшін бағыт нұсқаларын қайтармады. Қаладағы қамту аймағын тексеріңіз.",
+        "Этот вариант уже недоступен. Проверьте маршрут и выберите предложение ещё раз.": "Бұл нұсқа енді қолжетімсіз. Бағытты тексеріп, ұсынысты қайта таңдаңыз.",
+        "Проверьте права ключа в 2GIS.": "2GIS жүйесіндегі кілт құқықтарын тексеріңіз.",
+        "Не удалось связаться с 2GIS. Проверьте подключение и попробуйте позже.": "2GIS-пен байланысу мүмкін болмады. Қосылымды тексеріп, кейінірек қайталап көріңіз.",
+        "2GIS вернул ответ в неожиданном формате.": "2GIS күтпеген пішімдегі жауап қайтарды.",
+        "Выбран неизвестный тип транспорта.": "Белгісіз көлік түрі таңдалды.",
+        "2GIS не смог построить маршрут для выбранных точек.": "2GIS таңдалған нүктелер үшін бағыт құра алмады.",
+        "Не удалось обновить маршрут.": "Бағытты жаңарту мүмкін болмады.",
+        "Не удалось обновить область маршрута.": "Бағыт аймағын жаңарту мүмкін болмады.",
+        "Не удалось обновить карту.": "Картаны жаңарту мүмкін болмады.",
+        "Не удалось обновить список точек.": "Нүктелер тізімін жаңарту мүмкін болмады.",
+        "Не удалось обновить город.": "Қаланы жаңарту мүмкін болмады.",
+        "Не удалось построить маршрут.": "Бағыт құру мүмкін болмады."
+      };
+      const englishTranslations = {
+        "Qadam — выбери маршрут": "Qadam — choose a route",
+        "Культурная прогулка за один час — Qadam": "One-hour cultural walk — Qadam",
+        "Городской навигатор — Qadam": "City navigator — Qadam",
+        "Перейти к содержимому": "Skip to content",
+        "Разделы проекта": "Project sections",
+        "Выбор маршрута": "Route selection",
+        "Возможности планировщика": "Planner features",
+        "Навигатор": "Navigator",
+        "Культурный маршрут": "Cultural route",
+        "Городской навигатор": "City navigator",
+        "Настройки доступности и языка": "Accessibility and language settings",
+        "Qadam · Culture & TravelTech": "Qadam · Culture & TravelTech",
+        "Версия для слабовидящих": "Low-vision mode",
+        "Озвучивание: включено": "Speech: on",
+        "Озвучивание: выключено": "Speech: off",
+        "Язык интерфейса": "Interface language",
+        "Культурная прогулка": "Cultural walk",
+        "начинается здесь": "starts here",
+        "в своём темпе": "at your own pace",
+        "Собери маршрут по павильонам или выбери город и посмотри, как добраться до интересных мест.": "Plan a route through the pavilions, or choose a city to see how to get to interesting places.",
+        "Выбор раздела": "Choose a section",
+        "Открыть культурную прогулку": "Open the cultural walk",
+        "Выбери павильоны ярмарки, задай лимит времени и собери маршрут, который подходит именно тебе.": "Choose fair pavilions, set a time limit, and build a route that works for you.",
+        "Лимит времени": "Time limit",
+        "Схема ярмарки": "Fair map",
+        "Варианты замены": "Alternative options",
+        "Начать прогулку": "Start the walk",
+        "Открыть городской навигатор": "Open the city navigator",
+        "Навигатор по Астане и Таразу": "Astana and Taraz navigator",
+        "Астана выбрана по умолчанию. Выбери точку начала и цель — посмотри варианты пути.": "Astana is selected by default. Choose a starting point and destination to see route options.",
+        "Два города": "Two cities",
+        "Автобус + пешком": "Bus + walking",
+        "Примерное время": "Estimated time",
+        "Открыть навигатор": "Open navigator",
+        "Выбери нужный режим — начать можно в любой момент.": "Choose a mode — you can get started at any time.",
+        "QADAM · КУЛЬТУРНАЯ ЯРМАРКА": "QADAM · CULTURAL FAIR",
+        "Отметь павильоны на схеме, задай лимит времени и собери свой маршрут по ярмарке.": "Select pavilions on the map, set a time limit, and build your fair route.",
+        "План прогулки": "Walk planner",
+        "01 / ВЫБОР": "01 / SELECT",
+        "Выбери павильоны на схеме ярмарки": "Choose pavilions on the fair map",
+        "Схема вымышленной ярмарки": "Fictional fair map",
+        "ВХОД": "ENTRANCE",
+        "ПЛОЩАДКА QADAM": "QADAM PLAZA",
+        "СЦЕНА": "STAGE",
+        "ВЫХОД": "EXIT",
+        "Зал домбры": "Dombra hall",
+        "Мастерская орнамента": "Ornament workshop",
+        "Фотогалерея": "Photo gallery",
+        "Гончарная мастерская": "Pottery workshop",
+        "Площадка народных игр": "Traditional games area",
+        "Чайная с баурсаками": "Tea house with baursaks",
+        "Музыка": "Music",
+        "Ремёсла": "Crafts",
+        "История": "History",
+        "Традиции": "Traditions",
+        "Гастрономия": "Food",
+        "Сколько у вас минут?": "How many minutes do you have?",
+        "Введите число минут больше нуля.": "Enter a number of minutes greater than zero.",
+        "Каждую площадку можно выбрать только один раз.": "Each venue can only be selected once.",
+        "Рассчитать прогулку": "Calculate walk",
+        "Выберите хотя бы одну площадку, чтобы построить маршрут.": "Select at least one venue to build a route.",
+        "ТВОЙ МАРШРУТ": "YOUR ROUTE",
+        "Ваш маршрут": "Your route",
+        "Время визитов:": "Visit time:",
+        "Переходы:": "Walking time:",
+        "Итого:": "Total:",
+        "Вы укладываетесь в лимит точно.": "You are exactly within the time limit.",
+        "Выбери, что заменить": "Choose what to replace",
+        "убрать ": "remove ",
+        "и добавить ": "and add ",
+        "без замены": "without replacement",
+        "Выбрать этот вариант": "Choose this option",
+        "Не удалось подобрать вариант, который укладывается в лимит. Увеличь время или измени выбор.": "No option fits the time limit. Increase the available time or change your selections.",
+        "ГОТОВ К ОТКРЫТИЯМ?": "READY TO EXPLORE?",
+        "Маршрут появится здесь": "Your route will appear here",
+        "Выбери павильоны и укажи, сколько у тебя есть времени. Мы поможем не выйти за лимит.": "Choose pavilions and tell us how much time you have. We will help you stay within the limit.",
+        "6 павильонов ярмарки": "6 fair pavilions",
+        "5 минут на переход": "5 minutes between stops",
+        "QADAM · ГОРОДСКИЕ МАРШРУТЫ": "QADAM · CITY ROUTES",
+        "по городам": "by city",
+        "Астана выбрана по умолчанию. Выбери город, тип транспорта и две точки, чтобы посмотреть варианты пути. Время примерное — расписание и точное прибытие не показываются.": "Astana is selected by default. Choose a city, transport type, start and destination to view route options. Times are estimates; schedules and exact arrival times are not shown.",
+        "Точки маршрута": "Route points",
+        "Выбери город, начало и место, куда хочешь попасть.": "Choose a city, starting point and destination.",
+        "Город": "City",
+        "Тип транспорта": "Transport type",
+        "Откуда": "From",
+        "Куда": "To",
+        "Показать варианты": "Show options",
+        "Общественный транспорт": "Public transport",
+        "Автомобиль": "Car",
+        "Пешком": "Walking",
+        "автобус": "bus",
+        "троллейбус": "trolleybus",
+        "трамвай": "tram",
+        "маршрутка": "minibus",
+        "метро": "metro",
+        "транспорт": "transport",
+        "Начальный участок пешком": "Initial walking segment",
+        "Конечный участок пешком": "Final walking segment",
+        "Продолжайте маршрут": "Continue along the route",
+        "2GIS подключён · ключ хранится на сервере": "2GIS connected · key stored on the server",
+        "Для расчёта маршрутов нужен demo-ключ 2GIS. Ключ задаётся на сервере и не отправляется в браузер. Создать ключ в 2GIS Platform Manager.": "A 2GIS demo key is required to calculate routes. The key is configured on the server and is not sent to your browser. Create a key in the 2GIS Platform Manager.",
+        "Точки на карте указаны ориентировочно. Покрытие транспорта зависит от данных 2GIS.": "Map locations are approximate. Transport coverage depends on 2GIS data.",
+        "Интерактивная карта точек города Астана и маршрута": "Interactive map of Astana locations and route",
+        "Интерактивная карта точек города Тараз и маршрута": "Interactive map of Taraz locations and route",
+        "Карта: © OpenStreetMap contributors. Варианты транспорта: 2GIS.": "Map: © OpenStreetMap contributors. Transport options: 2GIS.",
+        "Карта: ©": "Map: ©",
+        "Варианты транспорта: 2GIS.": "Transport options: 2GIS.",
+        ". Варианты транспорта: 2GIS.": ". Transport options: 2GIS.",
+        "OpenStreetMap contributors": "OpenStreetMap contributors",
+        "| © OpenStreetMap contributors": "| © OpenStreetMap contributors",
+        "Zoom in": "Zoom in",
+        "Zoom out": "Zoom out",
+        "Астана": "Astana",
+        "Тараз": "Taraz",
+        "ТРЦ MART": "MART shopping mall",
+        "Мавзолей Тектурмас": "Tekturmas Mausoleum",
+        "Мавзолей Карахана": "Karakhan Mausoleum",
+        "Мавзолей Шамансура Даутбека": "Shamansur Dautbek Mausoleum",
+        "ТЦ Grand Bazar": "Grand Bazar shopping mall",
+        "ТЦ Имити": "Imiti shopping mall",
+        "ТЦ Mart Magnat": "Mart Magnat shopping mall",
+        "Парк Қайрат Рысқұлбеков": "Kairat Ryskulbekov Park",
+        "Парк «Жеңіс»": "Victory Park",
+        "Парк Первого Президента": "First President's Park",
+        "Монумент «Бәйтерек»": "Baiterek Monument",
+        "ТРЦ «Хан Шатыр»": "Khan Shatyr Mall",
+        "Национальный музей Республики Казахстан": "National Museum of the Republic of Kazakhstan",
+        "Дворец мира и согласия": "Palace of Peace and Reconciliation",
+        "Мечеть Хазрет Султан": "Hazret Sultan Mosque",
+        "Мечеть Әбу Насыр әл-Фараби": "Abu Nasr al-Farabi Mosque",
+        "ЭКСПО-2017 и павильон «Нур Әлем»": "EXPO 2017 and Nur Alem Pavilion",
+        "ТРЦ Mega Silk Way": "Mega Silk Way Mall",
+        "Центральный парк": "Central Park",
+        "Ботанический сад": "Botanical Garden",
+        "выбрано": "selected",
+        "не выбрано": "not selected",
+        "включено": "on",
+        "выключено": "off",
+        "Обычная версия включена.": "Standard mode is on.",
+        "Версия для слабовидящих включена. Элементы озвучиваются при переходе к ним.": "Low-vision mode is on. Controls are announced as you move through them.",
+        "Версия для слабовидящих включена. Встроенное озвучивание не поддерживается браузером.": "Low-vision mode is on, but speech synthesis is not supported by this browser.",
+        "Встроенное озвучивание не поддерживается браузером.": "Speech synthesis is not supported by this browser.",
+        "Настройка действует, но браузер не разрешил сохранить её.": "The setting is active, but the browser did not allow it to be saved.",
+        "Озвучивание включено.": "Speech is on.",
+        "Озвучивание выключено.": "Speech is off.",
+        "Язык переключён на казахский.": "Interface language switched to Kazakh.",
+        "Язык переключён на русский.": "Interface language switched to Russian.",
+        "Язык переключён на английский.": "Interface language switched to English.",
+        "Выберите город из списка.": "Choose a city from the list.",
+        "Выберите тип транспорта из списка.": "Choose a transport type from the list.",
+        "Выберите начальную и конечную точки из списка.": "Choose a start and destination from the list.",
+        "Начальная и конечная точки должны различаться.": "The start and destination must be different.",
+        "2GIS временно ограничил количество запросов (HTTP 429). Возможно, исчерпан лимит ключа; подождите и попробуйте позже.": "2GIS has temporarily rate-limited requests (HTTP 429). The key's quota may be exhausted; wait and try again later.",
+        "Для построения маршрута нужен demo-ключ 2GIS. Задайте его в переменной TWOGIS_API_KEY и перезапустите Django.": "A 2GIS demo key is required to build routes. Set the TWOGIS_API_KEY environment variable and restart Django.",
+        "2GIS не вернул варианты для этих точек и выбранного типа транспорта. Проверьте покрытие в этом городе.": "2GIS returned no route options for these locations and this transport type. Check service coverage in this city.",
+        "Этот вариант уже недоступен. Проверьте маршрут и выберите предложение ещё раз.": "This option is no longer available. Review the route and choose an alternative again.",
+        "Проверьте права ключа в 2GIS.": "Check the API permissions for your 2GIS key.",
+        "Не удалось связаться с 2GIS. Проверьте подключение и попробуйте позже.": "Could not connect to 2GIS. Check your connection and try again later.",
+        "2GIS вернул ответ в неожиданном формате.": "2GIS returned an unexpected response format.",
+        "Выбран неизвестный тип транспорта.": "The selected transport type is not recognized.",
+        "2GIS не смог построить маршрут для выбранных точек.": "2GIS could not build a route for the selected locations.",
+        "Не удалось обновить маршрут.": "Could not update the route.",
+        "Не удалось обновить область маршрута.": "Could not update the route section.",
+        "Не удалось обновить карту.": "Could not update the map.",
+        "Не удалось обновить список точек.": "Could not update the locations list.",
+        "Не удалось обновить город.": "Could not update the city.",
+        "Не удалось построить маршрут.": "Could not build the route."
+      };
+      const dynamicTranslations = [
+        [/^Маршрут рассчитан: (\d+) минут\.$/, "Бағыт есептелді: $1 минут."],
+        [/^Лимит превышен на (\d+) минут\.$/, "Уақыт шегі $1 минутқа асты."],
+        [/^Найдено вариантов \((.+)\): (\d+)\.$/, "Нұсқалар табылды ($1): $2."],
+        [/^Выбран город: (.+)\.$/, "Таңдалған қала: $1."],
+        [/^Вариант (\d+):$/, "Нұсқа $1:"],
+        [/^Вариант (\d+) · (.+)$/, "Нұсқа $1 · $2"],
+        [/^Примерно ([\d.,]+) мин · ([\d.,]+) км · пересадок: (\d+)$/, "Шамамен $1 мин · $2 км · ауысып міну: $3"],
+        [/^Переходов между платформами: (\d+)$/, "Платформалар арасындағы ауысу: $1"],
+        [/^В запасе (\d+) мин\.$/, "Қорда $1 мин."],
+        [/^Превышение лимита: (\d+) мин\.$/, "Уақыт шегінен асу: $1 мин."],
+        [/^Время визитов: (\d+) мин$/, "Бару уақыты: $1 мин"],
+        [/^Переходы: (\d+) мин$/, "Жаяу өту: $1 мин"],
+        [/^Итого: (\d+) мин$/, "Барлығы: $1 мин"],
+        [/^(Музыка|Ремёсла|История|Традиции|Гастрономия) · (\d+) мин$/, "$1 · $2 мин"],
+        [/^Маршрут занимает (\d+) мин\. Варианты укладываются в лимит (\d+) мин:$/, "Бағыт уақыты — $1 мин. Нұсқалар $2 минуттық шекке сыяды:"],
+        [/^Интерактивная карта точек города (.+) и маршрута$/, "$1 қаласындағы нүктелер мен бағыттың интерактивті картасы"],
+        [/^Карта точек города (.+) и маршрута$/, "$1 қаласындағы нүктелер мен бағыт картасы"],
+        [/^2GIS отклонил ключ или у него нет доступа к API \(HTTP (\d+)\)\. Проверьте права ключа в 2GIS\.$/, "2GIS кілтті қабылдамады немесе оның API-ге қолжетімділігі жоқ (HTTP $1). 2GIS жүйесіндегі кілт құқықтарын тексеріңіз."],
+        [/^Сервис 2GIS временно недоступен \(HTTP (\d+)\)\. Попробуйте позже\.$/, "2GIS қызметі уақытша қолжетімсіз (HTTP $1). Кейінірек қайталап көріңіз."],
+        [/^2GIS вернул ошибку HTTP (\d+)\. Проверьте параметры маршрута\.$/, "2GIS HTTP $1 қатесін қайтарды. Бағыт параметрлерін тексеріңіз."],
+        [/^2GIS вернул ответ, который не удалось прочитать(.*)\.$/, "2GIS оқылмайтын жауап қайтарды$1."],
+        [/^Остановка «(.+)»: (.+)$/, "«$1» аялдамасы: $2"],
+        [/^(автобус|троллейбус|трамвай|маршрутка|метро|транспорт) (.+)$/, "$1 $2"],
+        [/^Предложение принято: убрали (.+)\. Добавили (.+)\. Стало (\d+) мин\.$/, "Ұсыныс қабылданды: $1 алынып тасталды. $2 қосылды. Барлығы $3 мин."],
+        [/^Предложение принято: убрали (.+)\. Стало (\d+) мин\.$/, "Ұсыныс қабылданды: $1 алынып тасталды. Барлығы $2 мин."],
+        [/^убрать (.+) и добавить (.+)$/, "$1 алып тастап, орнына $2 қосу"],
+        [/^убрать (.+)$/, "$1 алып тастау"],
+        [/^— (\d+) мин\.$/, "— $1 мин."]
+      ];
+      const englishDynamicTranslations = [
+        [/^(\d+) МИН$/, "$1 MIN"],
+        [/^Маршрут рассчитан: (\d+) минут\.$/, "Route calculated: $1 minutes."],
+        [/^Лимит превышен на (\d+) минут\.$/, "Time limit exceeded by $1 minutes."],
+        [/^Найдено вариантов \((.+)\): (\d+)\.$/, "Found $2 route options ($1)."],
+        [/^Выбран город: (.+)\.$/, "Selected city: $1."],
+        [/^Вариант (\d+):$/, "Option $1:"],
+        [/^Вариант (\d+) · (.+)$/, "Option $1 · $2"],
+        [/^Примерно ([\d.,]+) мин · ([\d.,]+) км · пересадок: (\d+)$/, "About $1 min · $2 km · $3 transfers"],
+        [/^Переходов между платформами: (\d+)$/, "Platform transfers: $1"],
+        [/^В запасе (\d+) мин\.$/, "$1 min remaining."],
+        [/^Превышение лимита: (\d+) мин\.$/, "Over the time limit by $1 min."],
+        [/^Время визитов: (\d+) мин$/, "Visit time: $1 min"],
+        [/^Переходы: (\d+) мин$/, "Walk time: $1 min"],
+        [/^Итого: (\d+) мин$/, "Total: $1 min"],
+        [/^(Музыка|Ремёсла|История|Традиции|Гастрономия) · (\d+) мин$/, "$1 · $2 min"],
+        [/^Маршрут занимает (\d+) мин\. Варианты укладываются в лимит (\d+) мин:$/, "The route takes $1 min. These options fit the $2-minute limit:"],
+        [/^Интерактивная карта точек города (.+) и маршрута$/, "Interactive map of $1 locations and route"],
+        [/^Карта точек города (.+) и маршрута$/, "Map of $1 locations and route"],
+        [/^2GIS отклонил ключ или у него нет доступа к API \(HTTP (\d+)\)\. Проверьте права ключа в 2GIS\.$/, "2GIS rejected the key or it does not have API access (HTTP $1). Check your 2GIS key permissions."],
+        [/^Сервис 2GIS временно недоступен \(HTTP (\d+)\)\. Попробуйте позже\.$/, "2GIS is temporarily unavailable (HTTP $1). Try again later."],
+        [/^2GIS вернул ошибку HTTP (\d+)\. Проверьте параметры маршрута\.$/, "2GIS returned HTTP $1. Check the route parameters."],
+        [/^2GIS вернул ответ, который не удалось прочитать(.*)\.$/, "2GIS returned an unreadable response$1."],
+        [/^Остановка «(.+)»: (.+)$/, "Stop \"$1\": $2"],
+        [/^(автобус|троллейбус|трамвай|маршрутка|метро|транспорт) (.+)$/, "$1 $2"],
+        [/^Предложение принято: убрали (.+)\. Добавили (.+)\. Стало (\d+) мин\.$/, "Alternative accepted: removed $1. Added $2. New total: $3 min."],
+        [/^Предложение принято: убрали (.+)\. Стало (\d+) мин\.$/, "Alternative accepted: removed $1. New total: $2 min."],
+        [/^убрать (.+) и добавить (.+)$/, "remove $1 and add $2"],
+        [/^убрать (.+)$/, "remove $1"],
+        [/^— (\d+) мин\.$/, "— $1 min."]
+      ];
+      const hasSpeechSynthesis =
+        "speechSynthesis" in window &&
+        "SpeechSynthesisUtterance" in window;
+      let speechEnabled = true;
+      let activeLanguage = "ru";
+      let focusAnnouncementTimer = 0;
+      const originalTextNodes = new WeakMap();
+      const originalAttributes = new WeakMap();
+      const originalPageTitle = document.title;
+
+      function currentTranslations() {
+        return activeLanguage === "kk" ? kazakhTranslations : englishTranslations;
+      }
+
+      function currentDynamicTranslations() {
+        return activeLanguage === "kk"
+          ? dynamicTranslations
+          : englishDynamicTranslations;
+      }
+
+      function translateCapture(value) {
+        const normalized = value.replace(/\s+/g, " ").trim();
+        const translations = currentTranslations();
+        if (Object.prototype.hasOwnProperty.call(translations, normalized)) {
+          return translations[normalized];
+        }
+        return value
+          .split(/(,\s*)/)
+          .map((part) => part.startsWith(",") ? part : translateText(part))
+          .join("");
+      }
+
+      function translateText(value) {
+        if (activeLanguage === "ru") return value;
+        const leadingWhitespace = value.match(/^\s*/)[0];
+        const trailingWhitespace = value.match(/\s*$/)[0];
+        const normalized = value.replace(/\s+/g, " ").trim();
+        const translations = currentTranslations();
+        if (Object.prototype.hasOwnProperty.call(translations, normalized)) {
+          return `${leadingWhitespace}${translations[normalized]}${trailingWhitespace}`;
+        }
+        for (const [pattern, replacement] of currentDynamicTranslations()) {
+          const match = normalized.match(pattern);
+          if (match) {
+            const translated = normalized.replace(pattern, (...parts) => {
+              let translated = replacement;
+              for (let index = 1; index < match.length; index += 1) {
+                translated = translated.replace(
+                  `$${index}`,
+                  translateCapture(parts[index])
+                );
+              }
+              return translated;
+            });
+            return `${leadingWhitespace}${translated}${trailingWhitespace}`;
+          }
+        }
+        return value;
+      }
+
+      function localizeNode(node) {
+        const documentRef = node.ownerDocument || document;
+        const textNodes = [];
+        if (node.nodeType === Node.TEXT_NODE) {
+          textNodes.push(node);
+        } else {
+          const walker = documentRef.createTreeWalker(
+            node,
+            NodeFilter.SHOW_TEXT,
+            {
+              acceptNode(textNode) {
+                return textNode.parentElement?.closest("script, style")
+                  ? NodeFilter.FILTER_REJECT
+                  : NodeFilter.FILTER_ACCEPT;
+              }
+            }
+          );
+          let textNode;
+          while ((textNode = walker.nextNode())) textNodes.push(textNode);
+        }
+        for (const textNode of textNodes) {
+          if (textNode.parentElement?.closest("script, style")) continue;
+          if (!originalTextNodes.has(textNode)) {
+            originalTextNodes.set(textNode, {
+              value: textNode.nodeValue,
+              translated: textNode.nodeValue
+            });
+          }
+          const stored = originalTextNodes.get(textNode);
+          if (textNode.nodeValue !== stored.translated) {
+            stored.value = textNode.nodeValue;
+          }
+          const translated = translateText(stored.value);
+          if (textNode.nodeValue !== translated) textNode.nodeValue = translated;
+          stored.translated = translated;
+        }
+
+        const elements = node.nodeType === Node.ELEMENT_NODE
+          ? [node, ...node.querySelectorAll("*")]
+          : node.querySelectorAll
+            ? Array.from(node.querySelectorAll("*"))
+            : [];
+        for (const element of elements) {
+          for (const attribute of ["aria-label", "title", "placeholder", "alt"]) {
+            if (!element.hasAttribute(attribute)) continue;
+            let originals = originalAttributes.get(element);
+            if (!originals) {
+              originals = {};
+              originalAttributes.set(element, originals);
+            }
+            if (!Object.prototype.hasOwnProperty.call(originals, attribute)) {
+              const value = element.getAttribute(attribute);
+              originals[attribute] = { value, translated: value };
+            }
+            const stored = originals[attribute];
+            const current = element.getAttribute(attribute);
+            if (current !== stored.translated) stored.value = current;
+            const translated = translateText(stored.value);
+            if (element.getAttribute(attribute) !== translated) {
+              element.setAttribute(attribute, translated);
+            }
+            stored.translated = translated;
+          }
+        }
+      }
+
+      function setLanguage(language, announce = false) {
+        activeLanguage = language === "kk" || language === "en" ? language : "ru";
+        languageSelect.value = activeLanguage;
+        document.documentElement.lang = activeLanguage;
+        localizeNode(document.body);
+        document.title = translateText(originalPageTitle);
+        if (!announce) return;
+        const message = activeLanguage === "kk"
+          ? "Язык переключён на казахский."
+          : activeLanguage === "en"
+            ? "Язык переключён на английский."
+            : "Язык переключён на русский.";
+        accessibilityStatus.textContent = message;
+        if (document.body.classList.contains("low-vision")) speak(message);
+      }
+
+      function speak(text) {
+        if (!speechEnabled || !hasSpeechSynthesis) return;
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(translateText(text));
+        utterance.lang = activeLanguage === "kk"
+          ? "kk-KZ"
+          : activeLanguage === "en"
+            ? "en-US"
+            : "ru-RU";
+        window.speechSynthesis.speak(utterance);
+      }
+
+      function storeVisionPreference(enabled) {
+        try {
+          window.localStorage.setItem("qadam-low-vision", String(enabled));
+        } catch (error) {
+          console.error("Не удалось сохранить режим доступности.", error);
+          accessibilityStatus.textContent =
+            "Настройка действует, но браузер не разрешил сохранить её.";
+        }
+      }
+
+      function setVisionMode(enabled, announce = true, persist = true) {
+        document.body.classList.toggle("low-vision", enabled);
+        visionModeToggle.setAttribute("aria-pressed", String(enabled));
+        speechToggle.hidden = !enabled || !hasSpeechSynthesis;
+        if (enabled) {
+          speechEnabled = true;
+          speechToggle.setAttribute("aria-pressed", "true");
+          speechToggle.textContent = "Озвучивание: включено";
+        } else if (hasSpeechSynthesis) {
+          window.speechSynthesis.cancel();
+        }
+
+        if (persist) storeVisionPreference(enabled);
+        if (announce) {
+          const message = enabled
+            ? hasSpeechSynthesis
+              ? "Версия для слабовидящих включена. Элементы озвучиваются при переходе к ним."
+              : "Версия для слабовидящих включена. Встроенное озвучивание не поддерживается браузером."
+            : "Обычная версия включена.";
+          accessibilityStatus.textContent = message;
+          speak(message);
+        }
+      }
+
+      function getControlName(control) {
+        const label = control.getAttribute("aria-label");
+        const labels = control.labels
+          ? Array.from(control.labels)
+              .map((item) => item.innerText || item.textContent)
+              .filter(Boolean)
+              .join(" ")
+          : "";
+        const text = control.innerText || control.textContent || control.value || "";
+        const selectedOption = control.tagName === "SELECT"
+          ? control.selectedOptions[0]?.textContent
+          : "";
+        const name = (label || labels || text || "").replace(/\s+/g, " ").trim();
+        const state = control.matches('input[type="checkbox"], input[type="radio"]')
+          ? translateText(control.checked ? "выбрано" : "не выбрано")
+          : control.hasAttribute("aria-pressed")
+            ? translateText(control.getAttribute("aria-pressed") === "true" ? "включено" : "выключено")
+            : "";
+        const value = control.matches('input[type="number"], input[type="range"], textarea')
+          ? control.value
+          : "";
+        return [name, selectedOption, state, value].filter(Boolean).join(". ");
+      }
+
+      visionModeToggle.addEventListener("click", () => {
+        setVisionMode(visionModeToggle.getAttribute("aria-pressed") !== "true");
+      });
+
+      speechToggle.addEventListener("click", () => {
+        speechEnabled = !speechEnabled;
+        speechToggle.setAttribute("aria-pressed", String(speechEnabled));
+        speechToggle.textContent = speechEnabled
+          ? "Озвучивание: включено"
+          : "Озвучивание: выключено";
+        const message = speechEnabled
+          ? "Озвучивание включено."
+          : "Озвучивание выключено.";
+        accessibilityStatus.textContent = message;
+        if (speechEnabled) speak(message);
+        else if (hasSpeechSynthesis) window.speechSynthesis.cancel();
+      });
+
+      document.addEventListener("focusin", (event) => {
+        if (!document.body.classList.contains("low-vision")) return;
+        const control = event.target.closest(
+          "button, a[href], input, select, textarea, [role=\"button\"]"
+        );
+        if (control) {
+          window.clearTimeout(focusAnnouncementTimer);
+          focusAnnouncementTimer = window.setTimeout(
+            () => speak(getControlName(control)),
+            120
+          );
+        }
+      });
+
+      document.addEventListener("change", (event) => {
+        window.clearTimeout(focusAnnouncementTimer);
+        if (!document.body.classList.contains("low-vision")) return;
+        const control = event.target.closest(
+          'select, input[type="checkbox"], input[type="radio"], input[type="number"], input[type="range"], textarea'
+        );
+        if (control && control.id !== "language-select") speak(getControlName(control));
+      });
+
+      languageSelect.addEventListener("change", () => {
+        const language = ["kk", "en"].includes(languageSelect.value)
+          ? languageSelect.value
+          : "ru";
+        try {
+          window.localStorage.setItem("qadam-language", language);
+        } catch (error) {
+          console.error("Не удалось сохранить язык интерфейса.", error);
+        }
+        setLanguage(language, true);
+      });
+
+      const languageObserver = new MutationObserver((mutations) => {
+        for (const mutation of mutations) {
+          if (mutation.type === "childList") {
+            mutation.addedNodes.forEach((node) => {
+              if (
+                node.nodeType === Node.ELEMENT_NODE ||
+                node.nodeType === Node.DOCUMENT_FRAGMENT_NODE ||
+                node.nodeType === Node.TEXT_NODE
+              ) {
+                localizeNode(node);
+              }
+            });
+          } else if (mutation.type === "characterData") {
+            localizeNode(mutation.target.parentElement || document.body);
+          } else if (mutation.type === "attributes") {
+            localizeNode(mutation.target);
+          }
+        }
+      });
+      languageObserver.observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ["aria-label", "title", "placeholder", "alt"]
+      });
+
+      try {
+        const savedLanguage = window.localStorage.getItem("qadam-language");
+        setLanguage(savedLanguage === "kk" || savedLanguage === "en" ? savedLanguage : "ru");
+      } catch (error) {
+        console.error("Не удалось загрузить язык интерфейса.", error);
+        setLanguage("ru");
+      }
+
+      try {
+        const savedVisionMode =
+          window.localStorage.getItem("qadam-low-vision") === "true";
+        setVisionMode(savedVisionMode, false, false);
+        if (savedVisionMode && !hasSpeechSynthesis) {
+          accessibilityStatus.textContent =
+            "Встроенное озвучивание не поддерживается браузером.";
+        }
+      } catch (error) {
+        console.error("Не удалось загрузить настройку доступности.", error);
+        setVisionMode(false, false, false);
+      }
+    </script>
+  <script src="/Qadam/pages-backend.js" defer></script>
+</body>
+</html>

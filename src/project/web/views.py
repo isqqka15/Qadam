@@ -173,7 +173,13 @@ def taraz_map(request):
     route_options = []
 
     if route_requested and route_error is None:
-        if not api_key:
+        if not api_key and os.environ.get("QADAM_STATIC_DEMO") == "1":
+            route_error = (
+                "В онлайн-демо построение маршрутов 2GIS отключено: ключ нельзя "
+                "хранить в публичном коде. Карта и точки доступны; полный "
+                "вариант запускается локально с TWOGIS_API_KEY."
+            )
+        elif not api_key:
             route_error = (
                 "Для построения маршрута нужен demo-ключ 2GIS. Задайте его "
                 "в переменной TWOGIS_API_KEY "
